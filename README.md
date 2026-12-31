@@ -1,1 +1,97 @@
-# jukebox
+# Jukebox
+
+Application PHP/MariaDB pour créer des playlists de vidéos YouTube, les organiser et les partager.
+
+## Fonctionnalités
+
+- Inscription et connexion par e-mail avec mot de passe haché.
+- Playlists privées réservées à leur propriétaire.
+- Playlists publiques visibles dans l’annuaire et partageables par lien.
+- Lecture dans l’ordre de la playlist ou en mode aléatoire sans répétition immédiate.
+- Passage à la vidéo suivante piloté par l’API YouTube IFrame, sans rechargement de page.
+- Réorganisation par glisser-déposer à la souris, au tactile ou avec les flèches du clavier, enregistrée en base.
+- Interface responsive en CSS et JavaScript natifs, sans jQuery Mobile.
+- Requêtes préparées, protection CSRF et contrôle de propriété sur chaque modification.
+
+## Prérequis
+
+- PHP 7.4 ou supérieur avec MySQLi et mysqlnd.
+- MariaDB 10.4 ou supérieur.
+- Une clé YouTube Data API v3 pour récupérer les titres et durées lors de l’ajout d’une vidéo.
+- HTTPS en production, notamment pour les cookies sécurisés et la copie du lien de partage.
+
+## Configuration
+
+Définis les variables d’environnement du serveur web :
+
+| Variable | Rôle |
+| --- | --- |
+| `DB_HOST` | Hôte MariaDB, `localhost` par défaut |
+| `DB_PORT` | Port MariaDB, `3306` par défaut |
+| `DB_NAME` | Nom de la base, `jukebox` par défaut |
+| `DB_USER` | Utilisateur MariaDB, obligatoire |
+| `DB_PASS` | Mot de passe MariaDB |
+| `YOUTUBE_API_KEY` | Clé YouTube Data API v3, obligatoire pour ajouter des vidéos |
+
+Ne committe pas ces valeurs. Restreins la clé API à YouTube Data API v3 et aux référents de ton site dans la console Google Cloud.
+
+## Installation neuve
+
+1. Crée une base `jukebox` en `utf8mb4`.
+2. Importe `database/schema.sql`.
+3. Configure les variables d’environnement.
+4. Fais pointer la racine du site vers ce dossier.
+5. Ouvre `register.php` pour créer le premier compte.
+
+## Migration de l’existant
+
+Fais d’abord une sauvegarde complète. Le script `database/migrate.sql` est une migration unique, pas un script à rejouer.
+
+1. Importe `database/migrate.sql`. Il ajoute les utilisateurs, le propriétaire et la position des pistes. Les positions initiales suivent l’ordre des `id` dans chaque playlist.
+2. Configure l’application et crée un compte via `register.php`.
+3. Attribue les anciennes playlists à ce compte en remplacant `ID_DU_COMPTE` par son identifiant :
+
+   ```sql
+   UPDATE sessions SET fk_user = ID_DU_COMPTE WHERE fk_user IS NULL;
+   ```
+
+4. Vérifie les pistes orphelines :
+
+   ```sql
+   SELECT p.fk_session, COUNT(*) AS tracks
+   FROM playlist p
+   LEFT JOIN sessions s ON s.id = p.fk_session
+   WHERE s.id IS NULL
+   GROUP BY p.fk_session;
+   ```
+
+   Le dump fourni contient de telles pistes. Rattache-les à une playlist existante ou traite-les manuellement après sauvegarde. Ne lance pas la contrainte tant que ce contrôle retourne des lignes.
+
+5. Une fois les propriétaires et les pistes orphelines résolus, importe `database/foreign_keys.sql`.
+6. Facultatif, après attribution de toutes les playlists :
+
+   ```sql
+   ALTER TABLE sessions MODIFY fk_user int(11) NOT NULL;
+   ```
+
+Tant que les clés étrangères ne sont pas ajoutées, l’application supprime explicitement les pistes lors de la suppression d’une playlist.
+
+## Utilisation
+
+- Une playlist **privée** n’est visible que par son propriétaire connecté.
+- Une playlist **publique** est visible par tous et affiche un bouton de copie de son lien.
+- Le propriétaire ajoute une URL YouTube classique, courte, `shorts`, `live` ou `embed`.
+- Le mode de lecture choisi est mémorisé localement pour chaque playlist.
+- Pour réorganiser, utilise la poignée `↕` : glisser-déposer au pointeur ou au tactile, flèches haut/bas au clavier.
+
+## Sécurité importante
+
+L’historique initial contenait des identifiants MariaDB et une clé API YouTube en clair. Révoque et régénère ces identifiants même s’ils ont été retirés des fichiers actuels. Leur suppression dans un nouveau commit ne les efface pas de l’historique Git.
+
+## Vérifications
+
+```bash
+find . -name '*.php' -print0 | xargs -0 -n1 php -l
+php tests/app_test.php
+node --check assets/app.js
+```

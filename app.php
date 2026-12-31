@@ -1,0 +1,294 @@
+<?php
+
+if (session_status() === PHP_SESSION_NONE) {
+    $secure = !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off';
+    session_set_cookie_params([
+        'lifetime' => 0,
+        'path' => '/',
+        'secure' => $secure,
+        'httponly' => true,
+        'samesite' => 'Lax',
+    ]);
+    session_start();
+}
+
+function e($value)
+{
+    return htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
+}
+
+function db()
+{
+    global $con;
+    return $con;
+}
+
+function redirect($location)
+{
+    header('Location: ' . $location);
+    exit;
+}
+
+function require_post()
+{
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+        http_response_code(405);
+        header('Allow: POST');
+        exit('Méthode non autorisée.');
+    }
+}
+
+function set_flash($type, $message)
+{
+    $_SESSION['flash'] = ['type' => $type, 'message' => $message];
+}
+
+function get_flash()
+{
+    $flash = isset($_SESSION['flash']) ? $_SESSION['flash'] : null;
+    unset($_SESSION['flash']);
+    return is_array($flash) ? $flash : null;
+}
+
+function csrf_token()
+{
+    if (empty($_SESSION['csrf']) || !is_string($_SESSION['csrf'])) {
+        $_SESSION['csrf'] = bin2hex(random_bytes(32));
+    }
+    return $_SESSION['csrf'];
+}
+
+function csrf_field()
+{
+    return '<input type="hidden" name="csrf" value="' . e(csrf_token()) . '">';
+}
+
+function csrf_is_valid()
+{
+    $expected = isset($_SESSION['csrf']) ? $_SESSION['csrf'] : '';
+    $provided = isset($_POST['csrf']) ? $_POST['csrf'] : (isset($_SERVER['HTTP_X_CSRF_TOKEN']) ? $_SERVER['HTTP_X_CSRF_TOKEN'] : '');
+    return is_string($expected) && $expected !== '' && is_string($provided) && hash_equals($expected, $provided);
+}
+
+function verify_csrf()
+{
+    if (!csrf_is_valid()) {
+        http_response_code(419);
+        exit('La session a expiré. Recharge la page puis réessaie.');
+    }
+}
+
+function current_user()
+{
+    static $loaded = false;
+    static $user = null;
+
+    if ($loaded) {
+        return $user;
+    }
+    $loaded = true;
+
+    if (empty($_SESSION['user_id']) || !is_numeric($_SESSION['user_id'])) {
+        return null;
+    }
+
+    $id = (int) $_SESSION['user_id'];
+    $stmt = db()->prepare('SELECT id, email, display_name FROM users WHERE id = ? LIMIT 1');
+    $stmt->bind_param('i', $id);
+    $stmt->execute();
+    $result = $stmt->get_result();
+    $user = $result->fetch_assoc() ?: null;
+
+    if (!$user) {
+        unset($_SESSION['user_id']);
+    }
+    return $user;
+}
+
+function require_user()
+{
+    $user = current_user();
+    if (!$user) {
+        set_flash('error', 'Connecte-toi pour gérer tes playlists.');
+        redirect('login.php');
+    }
+    return $user;
+}
+
+function find_playlist($hash)
+{
+    if (!is_string($hash) || $hash === '') {
+        return null;
+    }
+    $stmt = db()->prepare('SELECT s.*, u.display_name AS owner_name FROM sessions s LEFT JOIN users u ON u.id = s.fk_user WHERE s.hash = ? LIMIT 1');
+    $stmt->bind_param('s', $hash);
+    $stmt->execute();
+    $result = $stmt->get_result();
+    return $result->fetch_assoc() ?: null;
+}
+
+function is_playlist_owner($playlist, $user)
+{
+    return $user && isset($playlist['fk_user']) && (int) $playlist['fk_user'] === (int) $user['id'];
+}
+
+function can_view_playlist($playlist, $user)
+{
+    return (int) $playlist['public'] === 1 || is_playlist_owner($playlist, $user);
+}
+
+function load_playlist_or_exit($hash, $owner_only = false)
+{
+    $playlist = find_playlist($hash);
+    if (!$playlist) {
+        http_response_code(404);
+        exit('Playlist introuvable.');
+    }
+
+    $user = current_user();
+    $allowed = $owner_only ? is_playlist_owner($playlist, $user) : can_view_playlist($playlist, $user);
+    if (!$allowed) {
+        http_response_code(403);
+        exit('Tu n’as pas accès à cette playlist.');
+    }
+    return $playlist;
+}
+
+function playlist_tracks($playlist_id)
+{
+    $stmt = db()->prepare('SELECT id, title, yt_code, duree, `position` FROM playlist WHERE fk_session = ? ORDER BY `position` ASC, id ASC');
+    $stmt->bind_param('i', $playlist_id);
+    $stmt->execute();
+    $result = $stmt->get_result();
+    $tracks = [];
+    while ($row = $result->fetch_assoc()) {
+        $tracks[] = $row;
+    }
+    return $tracks;
+}
+
+function json_response($status, $payload)
+{
+    http_response_code($status);
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode($payload);
+    exit;
+}
+
+function string_length($value)
+{
+    return function_exists('mb_strlen') ? mb_strlen($value, 'UTF-8') : strlen($value);
+}
+
+function format_duration($seconds)
+{
+    $seconds = max(0, (int) $seconds);
+    $minutes = floor($seconds / 60);
+    return sprintf('%d:%02d', $minutes, $seconds % 60);
+}
+
+function positive_int($value)
+{
+    if (is_int($value)) {
+        return $value > 0 ? $value : null;
+    }
+    if (is_string($value) && preg_match('/^\d+$/D', $value)) {
+        $number = (int) $value;
+        return $number > 0 ? $number : null;
+    }
+    return null;
+}
+
+function youtube_video_id($url)
+{
+    $url = trim((string) $url);
+    if (preg_match('/^[A-Za-z0-9_-]{11}$/', $url)) {
+        return $url;
+    }
+    if (!preg_match('~^https?://~i', $url)) {
+        $url = 'https://' . $url;
+    }
+
+    $parts = parse_url($url);
+    if ($parts === false || empty($parts['host'])) {
+        return null;
+    }
+
+    $host = strtolower($parts['host']);
+    if (strpos($host, 'www.') === 0) {
+        $host = substr($host, 4);
+    }
+    $path = isset($parts['path']) ? $parts['path'] : '';
+    $id = null;
+
+    if ($host === 'youtu.be') {
+        if (preg_match('~^/([A-Za-z0-9_-]{11})(?:/|$)~', $path, $matches)) {
+            $id = $matches[1];
+        }
+    } elseif ($host === 'youtube.com' || substr($host, -12) === '.youtube.com') {
+        if ($path === '/watch') {
+            parse_str(isset($parts['query']) ? $parts['query'] : '', $query);
+            $id = isset($query['v']) && is_string($query['v']) ? $query['v'] : null;
+        } elseif (preg_match('~^/(?:embed|shorts|live)/([A-Za-z0-9_-]{11})(?:/|$)~', $path, $matches)) {
+            $id = $matches[1];
+        }
+    } elseif ($host === 'youtube-nocookie.com' && preg_match('~^/embed/([A-Za-z0-9_-]{11})(?:/|$)~', $path, $matches)) {
+        $id = $matches[1];
+    }
+
+    return is_string($id) && preg_match('/^[A-Za-z0-9_-]{11}$/', $id) ? $id : null;
+}
+
+function youtube_duration_to_seconds($duration)
+{
+    if (!is_string($duration) || !preg_match('/^PT(?=\d)(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/', $duration, $matches)) {
+        return null;
+    }
+    $hours = isset($matches[1]) && $matches[1] !== '' ? (int) $matches[1] : 0;
+    $minutes = isset($matches[2]) && $matches[2] !== '' ? (int) $matches[2] : 0;
+    $seconds = isset($matches[3]) && $matches[3] !== '' ? (int) $matches[3] : 0;
+    return ($hours * 3600) + ($minutes * 60) + $seconds;
+}
+
+function youtube_metadata($video_id)
+{
+    $api_key = getenv('YOUTUBE_API_KEY');
+    if (!is_string($api_key) || $api_key === '') {
+        throw new RuntimeException('La variable YOUTUBE_API_KEY doit être définie.');
+    }
+
+    $url = 'https://www.googleapis.com/youtube/v3/videos?' . http_build_query([
+        'id' => $video_id,
+        'part' => 'snippet,contentDetails',
+        'key' => $api_key,
+    ]);
+    $context = stream_context_create([
+        'http' => [
+            'method' => 'GET',
+            'timeout' => 10,
+            'header' => "Accept: application/json\r\n",
+        ],
+        'ssl' => [
+            'verify_peer' => true,
+            'verify_peer_name' => true,
+        ],
+    ]);
+    $response = @file_get_contents($url, false, $context);
+    if ($response === false) {
+        throw new RuntimeException('YouTube ne répond pas.');
+    }
+
+    $data = json_decode($response, true);
+    if (!is_array($data) || empty($data['items'][0])) {
+        throw new RuntimeException('Vidéo YouTube introuvable.');
+    }
+
+    $item = $data['items'][0];
+    $title = isset($item['snippet']['title']) ? trim((string) $item['snippet']['title']) : '';
+    $duration = isset($item['contentDetails']['duration']) ? youtube_duration_to_seconds($item['contentDetails']['duration']) : null;
+    if ($title === '' || $duration === null) {
+        throw new RuntimeException('Les métadonnées YouTube sont incomplètes.');
+    }
+
+    return ['title' => $title, 'duration' => $duration];
+}

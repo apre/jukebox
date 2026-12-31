@@ -1,72 +1,59 @@
 <?php
-include("./connect_inc.php");
-$str_upl=$_POST['url'];
-//echo $str_upl;
 
-// choix de session
-$req_sess="SELECT * FROM `sessions` WHERE `hash` = '".$_POST['session']."' LIMIT 1";
+require_once __DIR__ . '/bootstrap.php';
 
-$res_sess = mysqli_query($con, $req_sess);
-$row_sess = mysqli_fetch_assoc($res_sess);
+require_post();
+$user = require_user();
+verify_csrf();
 
-// cas lien de partage
-if(strstr($str_upl, ".be/"))
-{
-  $raw_code = explode("?",$str_upl);
-  $code = explode(".be/",$raw_code[0]);
-  $code = $code[1];
-  //echo "url raccourci";
+$hash = isset($_POST['session']) ? (string) $_POST['session'] : '';
+$playlist = load_playlist_or_exit($hash, true);
+$return_to = 'index.php?session=' . rawurlencode($hash);
+$video_id = youtube_video_id(isset($_POST['url']) ? $_POST['url'] : '');
+if (!$video_id) {
+    set_flash('error', 'Ce lien YouTube n’est pas valide.');
+    redirect($return_to);
 }
 
-// cas url brute
-if(strstr($str_upl, "www.youtube.com/watch"))
-{
-  $raw_code = explode("watch?v=", $str_upl);
-  $code = substr($raw_code['1'], 0, 11);
-  //echo "url complet";
+try {
+    $metadata = youtube_metadata($video_id);
+} catch (RuntimeException $exception) {
+    set_flash('error', $exception->getMessage());
+    redirect($return_to);
 }
 
-// récupération du titre
-/*
-$handle = fopen("$str_upl", "rb");
-if (FALSE === $handle) {
-  //  exit("Failed to open stream to URL");
-    echo "FAIL";
+$mysqli = db();
+$transaction = false;
+try {
+    $mysqli->begin_transaction();
+    $transaction = true;
+    $playlist_id = (int) $playlist['id'];
+    $user_id = (int) $user['id'];
+
+    $stmt = $mysqli->prepare('SELECT id FROM sessions WHERE id = ? AND fk_user = ? FOR UPDATE');
+    $stmt->bind_param('ii', $playlist_id, $user_id);
+    $stmt->execute();
+    if (!$stmt->get_result()->fetch_assoc()) {
+        throw new RuntimeException('Playlist introuvable.');
+    }
+
+    $stmt = $mysqli->prepare('SELECT COALESCE(MAX(`position`), 0) + 1 AS next_position FROM playlist WHERE fk_session = ?');
+    $stmt->bind_param('i', $playlist_id);
+    $stmt->execute();
+    $row = $stmt->get_result()->fetch_assoc();
+    $position = (int) $row['next_position'];
+
+    $stmt = $mysqli->prepare('INSERT INTO playlist (title, yt_code, duree, fk_session, `position`) VALUES (?, ?, ?, ?, ?)');
+    $stmt->bind_param('ssiii', $metadata['title'], $video_id, $metadata['duration'], $playlist_id, $position);
+    $stmt->execute();
+    $mysqli->commit();
+    $transaction = false;
+    set_flash('success', 'Vidéo ajoutée à la fin de la playlist.');
+} catch (Throwable $exception) {
+    if ($transaction) {
+        $mysqli->rollback();
+    }
+    error_log($exception->getMessage());
+    set_flash('error', 'La vidéo n’a pas pu être ajoutée.');
 }
-
-$contents = '';
-
-while (!feof($handle)) {
-    $contents .= fread($handle, 181920);
-}
-//echo $contents;
-fclose($handle);
-$raw_ttl = explode('title" content="', $contents);
-$ttl = $raw_ttl['1'];
-$ttl_def = explode('"', $ttl);
-echo $str_upl."ZZ".$ttl_def["0"]."AZAZAZ";
-print_r($ttl_def["0"]);
-echo $str_upl."ZZ".$ttl_def["0"];
-echo "ZZ";*/
-$opts = array('http'=>array('header'=>"User-Agent: xxx"));
-$context = stream_context_create($opts);
-$file = file_get_contents('https://www.googleapis.com/youtube/v3/videos?id='.$code.'&part=contentDetails&part=snippet&key=AIzaSyC0hzloAMbGYAmCLhRYxoiEhJ70mq0xoO8', false, $context);
-  $arr_data = json_decode($file, true);
-//  echo $file ;
-  $duration=$arr_data['items']['0']['contentDetails']['duration'];
-  $title = $arr_data['items']['0']['snippet']['title']." | ".$arr_data['items']['0']['snippet']['tags']['0']." | ".$arr_data['items']['0']['snippet']['tags']['1'];
-//  echo $duration;
-  $duree_raw = substr($duration, 2, -1);
-//  echo $duree_raw;
-  $duree = explode("M",$duree_raw);
-  //echo " ".$duree['0']." M ".$duree['1']." S ";
-  $duree_def = ($duree['0']*60)+($duree['1']);
-//  echo $duree_def;
-
-$req_ins = "INSERT INTO `playlist`(`title`, `yt_code`, `duree`, `fk_session`) VALUES ('".addslashes($title)."','".$code."','".$duree_def."', '".$row_sess['id']."')";
-mysqli_query($con, $req_ins);
-//echo "XX".$req_ins;
-//echo $_SERVER['HTTP_REFERER'])."playlast=1";
-
-header("Location:".$_SERVER['HTTP_REFERER']."&playlast=1");
-?>
+redirect($return_to);

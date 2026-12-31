@@ -1,14 +1,28 @@
 <?php
-include_once("./connect_inc.php");
 
+require_once __DIR__ . '/bootstrap.php';
 
-  $hash = substr(sha1($_POST['nom']."fef8g6eh6i"), 10, 16);
+require_post();
+$user = require_user();
+verify_csrf();
 
- $req_ins = "INSERT INTO `sessions`(`nom`, `hash`, `public`) VALUES ('".addslashes($_POST['nom'])."', '".$hash."', '".$_POST['public']."' )";
- //echo $req_ins;
- mysqli_query($con, $req_ins);
+$name = trim(isset($_POST['nom']) ? (string) $_POST['nom'] : '');
+$public = isset($_POST['public']) && $_POST['public'] === '1' ? 1 : 0;
+if ($name === '' || string_length($name) > 255) {
+    set_flash('error', 'Le nom de la playlist doit contenir entre 1 et 255 caractères.');
+    redirect('index.php');
+}
 
+$hash = bin2hex(random_bytes(16));
+try {
+    $stmt = db()->prepare('INSERT INTO sessions (nom, hash, `public`, fk_user) VALUES (?, ?, ?, ?)');
+    $stmt->bind_param('ssi', $name, $hash, $public, $user['id']);
+    $stmt->execute();
+} catch (mysqli_sql_exception $exception) {
+    error_log($exception->getMessage());
+    set_flash('error', 'La playlist n’a pas pu être créée.');
+    redirect('index.php');
+}
 
-header("Location: ./index.php?session=".$hash);
-
- ?>
+set_flash('success', 'Playlist créée.');
+redirect('index.php?session=' . rawurlencode($hash));
