@@ -13,6 +13,7 @@ Application PHP/MariaDB pour créer des playlists de vidéos YouTube, les organi
 - Réorganisation par glisser-déposer ou avec les boutons Monter/Descendre, enregistrée en base avec restauration en cas d’échec.
 - Recherche instantanée des pistes avec suggestions, filtrage insensible aux accents et navigation clavier.
 - Titres visibles limités à 40 caractères, avec titre complet dans l’info-bulle et le lecteur.
+- Contraintes anti-débordement sur mobile et balayage mesuré des titres trop longs au survol ou au focus, désactivé si le mouvement réduit est demandé.
 - Interface responsive en CSS et JavaScript natifs, sans jQuery Mobile.
 - Requêtes préparées, protection CSRF et contrôle de propriété sur chaque modification.
 
@@ -87,7 +88,7 @@ Tant que les clés étrangères ne sont pas ajoutées, l’application supprime 
 - Le mode de lecture choisi est mémorisé localement pour chaque playlist.
 - Pour rechercher, saisis un titre ou une partie du titre : la liste est filtrée et des suggestions apparaissent. Utilise les flèches et Entrée au clavier, ou clique une suggestion pour atteindre la piste.
 - Pour réorganiser, utilise la poignée `↕` ou les boutons `↑` et `↓`. Une recherche active est effacée avant le déplacement afin de toujours enregistrer la liste complète.
-- Les titres de plus de 40 caractères sont tronqués avec une ellipse ; le titre complet reste disponible dans l’info-bulle, les libellés accessibles et le lecteur.
+- Les titres de plus de 40 caractères sont tronqués avec une ellipse ; le titre complet reste disponible dans l’info-bulle, les libellés accessibles et le lecteur. Sur les navigateurs avec JavaScript, un titre qui dépasse réellement son conteneur peut être balayé au survol ou au focus ; la distance est recalculée après redimensionnement et l’animation est désactivée avec `prefers-reduced-motion`.
 
 ## Lecture en tâche de fond
 

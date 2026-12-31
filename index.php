@@ -132,7 +132,7 @@ render_header($playlist ? $playlist['nom'] : ($user ? 'Tes playlists' : 'Playlis
             <?php endif; ?>
             <span class="track-position"><?= $index + 1 ?></span>
             <button class="track-play" type="button" data-track-id="<?= (int) $track['id'] ?>" aria-label="Lire <?= e($track['title']) ?>">
-              <span class="track-title" title="<?= e($track['title']) ?>"><?= e(truncate_text($track['title'], 40)) ?></span>
+              <span class="track-title title-scroll" title="<?= e($track['title']) ?>" data-full-title="<?= e($track['title']) ?>"><span class="title-scroll-text"><?= e(truncate_text($track['title'], 40)) ?></span></span>
               <span class="track-duration"><?= e(format_duration($track['duree'])) ?></span>
             </button>
             <?php if ($is_owner): ?>

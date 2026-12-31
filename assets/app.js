@@ -9,6 +9,7 @@
   let playWhenReady = false;
   let mode = 'sequential';
   let clearTrackSearch = function () {};
+  let refreshTitleScrollers = function () {};
 
   function setNowPlaying(message) {
     const element = document.getElementById('now-playing');
@@ -504,6 +505,60 @@
     updatePositions();
   }
 
+  function initTitleScrollers() {
+    let resizeTimer = null;
+    const canvas = document.createElement('canvas');
+    let context = null;
+    try {
+      context = canvas.getContext('2d');
+    } catch (error) {
+      context = null;
+    }
+
+    function measure(text, fullTitle) {
+      if (!context) {
+        text.style.display = 'inline-block';
+        const width = text.scrollWidth;
+        text.style.removeProperty('display');
+        return width;
+      }
+      const style = window.getComputedStyle(text);
+      context.font = style.fontStyle + ' ' + style.fontWeight + ' ' + style.fontSize + ' ' + style.fontFamily;
+      return Math.ceil(context.measureText(fullTitle).width) + 2;
+    }
+
+    function refresh() {
+      document.querySelectorAll('.title-scroll').forEach(function (scroller) {
+        const text = scroller.querySelector('.title-scroll-text');
+        if (!text) {
+          return;
+        }
+        const fullTitle = scroller.dataset.fullTitle || text.dataset.fullTitle || text.textContent;
+        scroller.classList.remove('is-scrollable');
+        text.style.removeProperty('--title-shift');
+        text.textContent = fullTitle;
+        const available = scroller.clientWidth;
+        const required = measure(text, fullTitle);
+        if (available > 0 && required > available) {
+          text.style.setProperty('--title-shift', (available - required) + 'px');
+          scroller.classList.add('is-scrollable');
+        }
+      });
+    }
+
+    refreshTitleScrollers = refresh;
+    window.addEventListener('resize', function () {
+      if (resizeTimer) {
+        window.clearTimeout(resizeTimer);
+      }
+      resizeTimer = window.setTimeout(refresh, 120);
+    });
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(refresh);
+    }
+    refresh();
+  }
+
   function initSearch() {
     const input = document.getElementById('track-search-input');
     const results = document.getElementById('track-search-results');
@@ -588,9 +643,13 @@
         option.setAttribute('aria-selected', 'false');
 
         const title = document.createElement('span');
-        title.className = 'track-search-option-title';
-        title.textContent = track.title;
+        title.className = 'track-search-option-title title-scroll';
+        title.dataset.fullTitle = track.title;
         title.title = track.title;
+        const titleText = document.createElement('span');
+        titleText.className = 'title-scroll-text';
+        titleText.textContent = track.title;
+        title.appendChild(titleText);
         const duration = document.createElement('span');
         duration.className = 'track-search-option-duration';
         const seconds = String(track.duration % 60).padStart(2, '0');
@@ -612,6 +671,7 @@
       if (matches.length && input.value.trim()) {
         results.hidden = false;
         input.setAttribute('aria-expanded', 'true');
+        refreshTitleScrollers();
       } else {
         closeResults();
       }
@@ -743,6 +803,7 @@
       return;
     }
     initSearch();
+    initTitleScrollers();
     restoreMode();
     currentIndex = tracks.length ? (mode === 'random' ? randomIndex(-1) : 0) : -1;
     bindPlayerControls();
