@@ -358,6 +358,29 @@ input[readonly] {
   height: 1.2rem;
 }
 
+.add-track-compact {
+  max-width: 46rem;
+  margin-top: 1rem;
+}
+
+.add-track-form {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.add-track-form input[type="text"] {
+  min-width: 0;
+  min-height: 2.5rem;
+  flex: 1;
+  padding: 0.5rem 0.7rem;
+}
+
+.add-track-form .button {
+  min-height: 2.5rem;
+  flex: none;
+}
+
 .player-section,
 .tracks-section,
 .playlist-section {
@@ -774,14 +797,16 @@ input[readonly] {
   }
 
   .inline-form,
-  .share-controls {
+  .share-controls,
+  .add-track-form {
     align-items: stretch;
     flex-direction: column;
     flex-wrap: wrap;
   }
 
   .inline-form .button,
-  .share-controls .button {
+  .share-controls .button,
+  .add-track-form .button {
     width: 100%;
   }
 

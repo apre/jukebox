@@ -67,16 +67,6 @@ render_header($playlist ? $playlist['nom'] : ($user ? 'Tes playlists' : 'Playlis
       </section>
     <?php endif; ?>
 
-    <section class="panel">
-      <h2>Ajouter une vidéo YouTube</h2>
-      <form class="inline-form" method="post" action="play_tr.php">
-        <?= csrf_field() ?>
-        <input type="hidden" name="session" value="<?= e($hash) ?>">
-        <label class="sr-only" for="youtube-url">URL de la vidéo YouTube</label>
-        <input id="youtube-url" type="text" name="url" placeholder="https://www.youtube.com/watch?v=…" required>
-        <button class="button" type="submit">Ajouter à la fin</button>
-      </form>
-    </section>
   <?php endif; ?>
 
   <section class="player-section" aria-label="Lecteur vidéo">
@@ -95,6 +85,18 @@ render_header($playlist ? $playlist['nom'] : ($user ? 'Tes playlists' : 'Playlis
     </div>
     <p id="now-playing" class="now-playing" aria-live="polite"><?= $tracks ? 'Appuie sur Lecture / pause pour commencer.' : 'La playlist est vide.' ?></p>
   </section>
+
+  <?php if ($is_owner): ?>
+    <section class="add-track-compact" aria-label="Ajouter une vidéo YouTube">
+      <form class="add-track-form" method="post" action="play_tr.php">
+        <?= csrf_field() ?>
+        <input type="hidden" name="session" value="<?= e($hash) ?>">
+        <label class="sr-only" for="youtube-url">Ajouter une vidéo YouTube</label>
+        <input id="youtube-url" type="text" name="url" placeholder="Ajouter une vidéo YouTube (URL)…" required>
+        <button class="button button-small" type="submit">Ajouter</button>
+      </form>
+    </section>
+  <?php endif; ?>
 
   <section class="tracks-section">
     <div class="section-heading">
