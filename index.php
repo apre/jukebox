@@ -100,20 +100,37 @@ render_header($playlist ? $playlist['nom'] : ($user ? 'Tes playlists' : 'Playlis
     <div class="section-heading">
       <div>
         <h2>Pistes</h2>
-        <?php if ($is_owner && $tracks): ?><p class="muted">Glisse la poignée ↕ pour changer l’ordre. Sur clavier, utilise les flèches haut et bas.</p><?php endif; ?>
+        <?php if ($is_owner && $tracks): ?><p class="muted">Glisse la poignée ↕ ou utilise les boutons ↑ ↓ pour changer l’ordre.</p><?php endif; ?>
       </div>
     </div>
+    <?php if ($tracks): ?>
+      <div class="track-search">
+        <label for="track-search-input">Rechercher dans cette playlist</label>
+        <div class="track-search-controls">
+          <input type="search" id="track-search-input" placeholder="Titre ou artiste…" autocomplete="off" role="combobox" aria-autocomplete="list" aria-haspopup="listbox" aria-expanded="false" aria-controls="track-search-results">
+          <button type="button" id="track-search-clear" class="button button-quiet">Effacer</button>
+          <div id="track-search-results" class="track-search-results" role="listbox" hidden></div>
+        </div>
+        <p id="track-search-count" class="muted" aria-live="polite"></p>
+      </div>
+    <?php endif; ?>
     <p id="reorder-status" class="muted" aria-live="polite"></p>
     <?php if ($tracks): ?>
       <ol id="track-list" class="track-list">
         <?php foreach ($tracks as $index => $track): ?>
           <li class="track-item" data-id="<?= (int) $track['id'] ?>">
             <?php if ($is_owner): ?>
-              <button class="drag-handle" type="button" aria-label="Déplacer <?= e($track['title']) ?>" title="Glisser ou utiliser les flèches">↕</button>
+              <div class="reorder-controls">
+                <span class="drag-handle" title="Glisser pour réordonner" aria-hidden="true">↕</span>
+                <div class="move-buttons">
+                  <button class="move-track" type="button" data-direction="up" aria-label="Monter <?= e($track['title']) ?>" title="Monter">↑</button>
+                  <button class="move-track" type="button" data-direction="down" aria-label="Descendre <?= e($track['title']) ?>" title="Descendre">↓</button>
+                </div>
+              </div>
             <?php endif; ?>
             <span class="track-position"><?= $index + 1 ?></span>
-            <button class="track-play" type="button" data-track-id="<?= (int) $track['id'] ?>">
-              <span class="track-title"><?= e($track['title']) ?></span>
+            <button class="track-play" type="button" data-track-id="<?= (int) $track['id'] ?>" aria-label="Lire <?= e($track['title']) ?>">
+              <span class="track-title" title="<?= e($track['title']) ?>"><?= e(truncate_text($track['title'], 40)) ?></span>
               <span class="track-duration"><?= e(format_duration($track['duree'])) ?></span>
             </button>
             <?php if ($is_owner): ?>

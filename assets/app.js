@@ -8,6 +8,7 @@
   let playerReady = false;
   let playWhenReady = false;
   let mode = 'sequential';
+  let clearTrackSearch = function () {};
 
   function setNowPlaying(message) {
     const element = document.getElementById('now-playing');
@@ -53,10 +54,19 @@
     if (!list) {
       return;
     }
-    Array.from(list.children).forEach(function (item, index) {
+    const items = Array.from(list.children);
+    items.forEach(function (item, index) {
       const position = item.querySelector('.track-position');
       if (position) {
         position.textContent = String(index + 1);
+      }
+      const up = item.querySelector('[data-direction="up"]');
+      const down = item.querySelector('[data-direction="down"]');
+      if (up) {
+        up.disabled = index === 0;
+      }
+      if (down) {
+        down.disabled = index === items.length - 1;
       }
     });
   }
@@ -241,6 +251,13 @@
     let originalIds = [];
     let changed = false;
 
+    function setStatus(message, state) {
+      if (status) {
+        status.textContent = message;
+        status.dataset.state = state || '';
+      }
+    }
+
     function getIds() {
       return Array.from(list.children).map(function (item) {
         return Number(item.dataset.id);
@@ -266,9 +283,7 @@
         return;
       }
       list.classList.add('saving');
-      if (status) {
-        status.textContent = 'Enregistrement de l’ordre…';
-      }
+      setStatus('Enregistrement de l’ordre…', 'saving');
       try {
         const response = await fetch(config.reorderUrl, {
           method: 'POST',
@@ -286,21 +301,36 @@
           data = {};
         }
         if (!response.ok) {
-          throw new Error(data.error || 'L’ordre n’a pas pu être enregistré.');
+          throw new Error(data.error || 'L’ordre n’a pas pu être enregistré (HTTP ' + response.status + ').');
         }
         reorderTracks(ids);
-        if (status) {
-          status.textContent = 'Ordre enregistré.';
-        }
+        setStatus('Ordre enregistré.', 'success');
       } catch (error) {
         restoreDom(previousIds);
         reorderTracks(previousIds);
-        if (status) {
-          status.textContent = error.message || 'L’ordre n’a pas pu être enregistré.';
-        }
+        setStatus(error.message || 'L’ordre n’a pas pu être enregistré.', 'error');
       } finally {
         list.classList.remove('saving');
       }
+    }
+
+    function moveItem(item, direction) {
+      if (!item || list.classList.contains('saving')) {
+        return;
+      }
+      clearTrackSearch();
+      const previousIds = getIds();
+      const sibling = direction === 'up' ? item.previousElementSibling : item.nextElementSibling;
+      if (!sibling) {
+        return;
+      }
+      if (direction === 'up') {
+        list.insertBefore(item, sibling);
+      } else {
+        list.insertBefore(item, sibling.nextElementSibling);
+      }
+      updatePositions();
+      saveOrder(previousIds);
     }
 
     function moveDrag(event) {
@@ -331,10 +361,11 @@
       const item = dragged;
       const previousIds = originalIds;
       const shouldSave = event.type === 'pointerup' && changed;
-      handle.removeEventListener('pointermove', moveDrag);
-      handle.removeEventListener('pointerup', finishDrag);
-      handle.removeEventListener('pointercancel', finishDrag);
-      if (handle.hasPointerCapture(event.pointerId)) {
+      const cancelled = event.type === 'pointercancel';
+      document.removeEventListener('pointermove', moveDrag);
+      document.removeEventListener('pointerup', finishDrag);
+      document.removeEventListener('pointercancel', finishDrag);
+      if (handle && handle.hasPointerCapture && handle.hasPointerCapture(event.pointerId)) {
         handle.releasePointerCapture(event.pointerId);
       }
       item.classList.remove('dragging');
@@ -344,8 +375,11 @@
       changed = false;
       if (shouldSave) {
         saveOrder(previousIds);
-      } else if (event.type === 'pointercancel') {
+      } else if (cancelled) {
         restoreDom(previousIds);
+        setStatus('Réorganisation annulée.', '');
+      } else {
+        setStatus('', '');
       }
     }
 
@@ -354,41 +388,233 @@
         return;
       }
       event.preventDefault();
+      clearTrackSearch();
       const handle = event.currentTarget;
       dragged = handle.closest('.track-item');
+      if (!dragged) {
+        return;
+      }
       activeHandle = handle;
       activePointer = event.pointerId;
       originalIds = getIds();
       changed = false;
       dragged.classList.add('dragging');
-      handle.setPointerCapture(event.pointerId);
-      handle.addEventListener('pointermove', moveDrag);
-      handle.addEventListener('pointerup', finishDrag);
-      handle.addEventListener('pointercancel', finishDrag);
+      document.addEventListener('pointermove', moveDrag);
+      document.addEventListener('pointerup', finishDrag);
+      document.addEventListener('pointercancel', finishDrag);
+      if (handle.setPointerCapture) {
+        try {
+          handle.setPointerCapture(event.pointerId);
+        } catch (error) {
+          setStatus('Utilise les boutons ↑ ↓ si le glisser ne répond pas.', '');
+        }
+      }
     }
 
     list.querySelectorAll('.drag-handle').forEach(function (handle) {
       handle.addEventListener('pointerdown', startDrag);
-      handle.addEventListener('keydown', function (event) {
-        if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') {
-          return;
-        }
-        event.preventDefault();
-        if (list.classList.contains('saving')) {
-          return;
-        }
-        const item = handle.closest('.track-item');
-        const previousIds = getIds();
-        if (event.key === 'ArrowUp' && item.previousElementSibling) {
-          list.insertBefore(item, item.previousElementSibling);
-        } else if (event.key === 'ArrowDown' && item.nextElementSibling) {
-          list.insertBefore(item, item.nextElementSibling.nextElementSibling);
-        } else {
-          return;
-        }
-        updatePositions();
-        saveOrder(previousIds);
+    });
+    list.querySelectorAll('.move-track').forEach(function (button) {
+      button.addEventListener('click', function () {
+        moveItem(button.closest('.track-item'), button.dataset.direction);
       });
+    });
+    updatePositions();
+  }
+
+  function initSearch() {
+    const input = document.getElementById('track-search-input');
+    const results = document.getElementById('track-search-results');
+    const count = document.getElementById('track-search-count');
+    const clearButton = document.getElementById('track-search-clear');
+    const list = document.getElementById('track-list');
+    if (!input || !results || !list) {
+      clearTrackSearch = function () {};
+      return;
+    }
+
+    const items = Array.from(list.children);
+    let matches = [];
+    let activeIndex = -1;
+
+    function normalize(value) {
+      const normalized = String(value).toLowerCase().trim();
+      return normalized.normalize ? normalized.normalize('NFD').replace(/[\u0300-\u036f]/g, '') : normalized;
+    }
+
+    function closeResults() {
+      results.hidden = true;
+      input.setAttribute('aria-expanded', 'false');
+      input.removeAttribute('aria-activedescendant');
+      activeIndex = -1;
+    }
+
+    function setActive(index) {
+      const options = results.querySelectorAll('[role="option"]');
+      if (!options.length) {
+        return;
+      }
+      activeIndex = (index + options.length) % options.length;
+      options.forEach(function (option, optionIndex) {
+        const active = optionIndex === activeIndex;
+        option.classList.toggle('active', active);
+        option.setAttribute('aria-selected', active ? 'true' : 'false');
+      });
+      input.setAttribute('aria-activedescendant', options[activeIndex].id);
+      if (options[activeIndex].scrollIntoView) {
+        options[activeIndex].scrollIntoView({ block: 'nearest' });
+      }
+    }
+
+    function selectTrack(id) {
+      const track = tracks.find(function (item) {
+        return item.id === Number(id);
+      });
+      if (!track) {
+        return;
+      }
+      input.value = track.title;
+      applyFilter();
+      closeResults();
+      const item = items.find(function (trackItem) {
+        return Number(trackItem.dataset.id) === track.id;
+      });
+      if (item) {
+        item.hidden = false;
+        if (item.scrollIntoView) {
+          item.scrollIntoView({ block: 'center' });
+        }
+        item.classList.add('search-highlight');
+        window.setTimeout(function () {
+          item.classList.remove('search-highlight');
+        }, 1600);
+      }
+      if (count) {
+        count.textContent = 'Piste sélectionnée.';
+      }
+    }
+
+    function renderResults() {
+      results.textContent = '';
+      matches.slice(0, 8).forEach(function (track, index) {
+        const option = document.createElement('button');
+        option.type = 'button';
+        option.id = 'track-search-option-' + track.id;
+        option.dataset.id = String(track.id);
+        option.className = 'track-search-option';
+        option.setAttribute('role', 'option');
+        option.setAttribute('aria-selected', 'false');
+
+        const title = document.createElement('span');
+        title.className = 'track-search-option-title';
+        title.textContent = track.title;
+        title.title = track.title;
+        const duration = document.createElement('span');
+        duration.className = 'track-search-option-duration';
+        const seconds = String(track.duration % 60).padStart(2, '0');
+        duration.textContent = Math.floor(track.duration / 60) + ':' + seconds;
+        option.appendChild(title);
+        option.appendChild(duration);
+        option.addEventListener('pointerdown', function (event) {
+          event.preventDefault();
+        });
+        option.addEventListener('mouseenter', function () {
+          setActive(index);
+        });
+        option.addEventListener('click', function () {
+          selectTrack(track.id);
+        });
+        results.appendChild(option);
+      });
+
+      if (matches.length && input.value.trim()) {
+        results.hidden = false;
+        input.setAttribute('aria-expanded', 'true');
+      } else {
+        closeResults();
+      }
+    }
+
+    function applyFilter() {
+      const query = normalize(input.value);
+      matches = query ? tracks.filter(function (track) {
+        return normalize(track.title).indexOf(query) !== -1;
+      }) : [];
+      items.forEach(function (item) {
+        const id = Number(item.dataset.id);
+        item.hidden = Boolean(query) && !matches.some(function (track) {
+          return track.id === id;
+        });
+      });
+      activeIndex = -1;
+      if (count) {
+        if (!query) {
+          count.textContent = '';
+        } else if (!matches.length) {
+          count.textContent = 'Aucune piste trouvée.';
+        } else {
+          count.textContent = matches.length + ' piste' + (matches.length > 1 ? 's' : '') + ' trouvée' + (matches.length > 1 ? 's' : '') + '.';
+        }
+      }
+      renderResults();
+    }
+
+    function clear(focusInput) {
+      input.value = '';
+      matches = [];
+      items.forEach(function (item) {
+        item.hidden = false;
+      });
+      if (count) {
+        count.textContent = '';
+      }
+      closeResults();
+      if (focusInput) {
+        input.focus();
+      }
+    }
+
+    clearTrackSearch = function () {
+      clear(false);
+    };
+
+    input.addEventListener('input', applyFilter);
+    input.addEventListener('search', applyFilter);
+    input.addEventListener('focus', function () {
+      if (input.value.trim()) {
+        applyFilter();
+      }
+    });
+    input.addEventListener('keydown', function (event) {
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        if (!matches.length) {
+          return;
+        }
+        if (results.hidden) {
+          renderResults();
+        }
+        const options = results.querySelectorAll('[role="option"]');
+        const direction = event.key === 'ArrowDown' ? 1 : -1;
+        setActive(activeIndex < 0 ? (direction > 0 ? 0 : options.length - 1) : activeIndex + direction);
+      } else if (event.key === 'Enter' && matches.length) {
+        event.preventDefault();
+        selectTrack(matches[activeIndex >= 0 ? activeIndex : 0].id);
+      } else if (event.key === 'Escape') {
+        event.preventDefault();
+        clear(true);
+      }
+    });
+
+    if (clearButton) {
+      clearButton.addEventListener('click', function () {
+        clear(true);
+      });
+    }
+    document.addEventListener('pointerdown', function (event) {
+      if (!event.target.closest('.track-search')) {
+        closeResults();
+      }
     });
   }
 
@@ -434,6 +660,7 @@
     if (!config) {
       return;
     }
+    initSearch();
     restoreMode();
     currentIndex = tracks.length ? (mode === 'random' ? randomIndex(-1) : 0) : -1;
     bindPlayerControls();

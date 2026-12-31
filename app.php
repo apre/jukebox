@@ -180,6 +180,17 @@ function string_length($value)
     return function_exists('mb_strlen') ? mb_strlen($value, 'UTF-8') : strlen($value);
 }
 
+function truncate_text($value, $limit = 40)
+{
+    $value = (string) $value;
+    $limit = max(1, (int) $limit);
+    $count = preg_match_all('/./us', $value, $matches);
+    if ($count === false || $count <= $limit) {
+        return $value;
+    }
+    return rtrim(implode('', array_slice($matches[0], 0, $limit - 1))) . '…';
+}
+
 function format_duration($seconds)
 {
     $seconds = max(0, (int) $seconds);

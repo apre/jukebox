@@ -27,5 +27,8 @@ expect_same(null, youtube_duration_to_seconds('PT'), 'Durée vide');
 expect_same('4:39', format_duration(279), 'Affichage de la durée');
 expect_same(42, positive_int('42'), 'Identifiant numérique');
 expect_same(null, positive_int('-1'), 'Identifiant négatif');
+expect_same(str_repeat('a', 40), truncate_text(str_repeat('a', 40)), 'Titre de 40 caractères');
+expect_same(str_repeat('a', 39) . '…', truncate_text(str_repeat('a', 41)), 'Titre tronqué à 40 caractères');
+expect_same(str_repeat('é', 39) . '…', truncate_text(str_repeat('é', 41)), 'Troncature UTF-8');
 
 echo "Tests OK" . PHP_EOL;

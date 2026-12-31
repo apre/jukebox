@@ -9,7 +9,9 @@ Application PHP/MariaDB pour créer des playlists de vidéos YouTube, les organi
 - Playlists publiques visibles dans l’annuaire et partageables par lien.
 - Lecture dans l’ordre de la playlist ou en mode aléatoire sans répétition immédiate.
 - Passage à la vidéo suivante piloté par l’API YouTube IFrame, sans rechargement de page.
-- Réorganisation par glisser-déposer à la souris, au tactile ou avec les flèches du clavier, enregistrée en base.
+- Réorganisation par glisser-déposer ou avec les boutons Monter/Descendre, enregistrée en base avec restauration en cas d’échec.
+- Recherche instantanée des pistes avec suggestions, filtrage insensible aux accents et navigation clavier.
+- Titres visibles limités à 40 caractères, avec titre complet dans l’info-bulle et le lecteur.
 - Interface responsive en CSS et JavaScript natifs, sans jQuery Mobile.
 - Requêtes préparées, protection CSRF et contrôle de propriété sur chaque modification.
 
@@ -82,7 +84,15 @@ Tant que les clés étrangères ne sont pas ajoutées, l’application supprime 
 - Une playlist **publique** est visible par tous et affiche un bouton de copie de son lien.
 - Le propriétaire ajoute une URL YouTube classique, courte, `shorts`, `live` ou `embed`.
 - Le mode de lecture choisi est mémorisé localement pour chaque playlist.
-- Pour réorganiser, utilise la poignée `↕` : glisser-déposer au pointeur ou au tactile, flèches haut/bas au clavier.
+- Pour rechercher, saisis un titre ou une partie du titre : la liste est filtrée et des suggestions apparaissent. Utilise les flèches et Entrée au clavier, ou clique une suggestion pour atteindre la piste.
+- Pour réorganiser, utilise la poignée `↕` ou les boutons `↑` et `↓`. Une recherche active est effacée avant le déplacement afin de toujours enregistrer la liste complète.
+- Les titres de plus de 40 caractères sont tronqués avec une ellipse ; le titre complet reste disponible dans l’info-bulle, les libellés accessibles et le lecteur.
+
+## Lecture en tâche de fond
+
+Une page web ne peut pas garantir la continuation du son lorsque le navigateur passe en tâche de fond ou est fermé. Le système mobile peut suspendre ou terminer l’onglet, et le lecteur YouTube intégré peut interrompre la lecture. Chrome et Firefox peuvent continuer l’audio dans certains cas, mais ce comportement ne peut pas être forcé par le site.
+
+La Media Session API peut afficher des métadonnées et des commandes sur l’écran verrouillé en meilleur effort ; elle ne maintient pas le navigateur en vie. Une lecture garantie nécessite une application native avec un service audio au premier plan, ou l’application YouTube officielle selon les fonctions et l’abonnement disponibles sur l’appareil.
 
 ## Sécurité importante
 
