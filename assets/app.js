@@ -17,6 +17,85 @@
     }
   }
 
+  function updateMediaSession() {
+    if (!config || !('mediaSession' in navigator)) {
+      return;
+    }
+    const track = tracks[currentIndex];
+    if (!track || !window.MediaMetadata) {
+      navigator.mediaSession.metadata = null;
+      navigator.mediaSession.playbackState = 'none';
+      return;
+    }
+    navigator.mediaSession.metadata = new window.MediaMetadata({
+      title: track.title,
+      artist: config.ownerName || 'Jukebox',
+      album: config.playlistName || 'Jukebox',
+      artwork: [{
+        src: 'https://i.ytimg.com/vi/' + encodeURIComponent(track.videoId) + '/hqdefault.jpg',
+        sizes: '480x360',
+        type: 'image/jpeg'
+      }]
+    });
+  }
+
+  function updateMediaPlaybackState(state) {
+    if (!('mediaSession' in navigator)) {
+      return;
+    }
+    const states = window.YT && window.YT.PlayerState ? window.YT.PlayerState : {};
+    if (state === states.PLAYING) {
+      navigator.mediaSession.playbackState = 'playing';
+    } else if (state === states.PAUSED || state === states.CUED) {
+      navigator.mediaSession.playbackState = 'paused';
+    } else {
+      navigator.mediaSession.playbackState = 'none';
+    }
+  }
+
+  function setMediaAction(action, handler) {
+    try {
+      navigator.mediaSession.setActionHandler(action, handler);
+    } catch (error) {
+      return;
+    }
+  }
+
+  function setupMediaSession() {
+    if (!('mediaSession' in navigator)) {
+      return;
+    }
+    setMediaAction('play', function () {
+      if (!tracks.length) {
+        return;
+      }
+      if (playerReady && player) {
+        player.playVideo();
+      } else {
+        playWhenReady = true;
+      }
+    });
+    setMediaAction('pause', function () {
+      if (playerReady && player) {
+        player.pauseVideo();
+      }
+    });
+    setMediaAction('previoustrack', function () {
+      if (currentIndex > 0) {
+        playIndex(currentIndex - 1, true);
+      }
+    });
+    setMediaAction('nexttrack', playNext);
+    setMediaAction('stop', function () {
+      if (playerReady && player) {
+        player.pauseVideo();
+        if (player.seekTo) {
+          player.seekTo(0, true);
+        }
+      }
+    });
+  }
+
   function randomIndex(except) {
     if (tracks.length <= 1) {
       return 0;
@@ -47,6 +126,7 @@
     if (current) {
       setNowPlaying('Sélection : ' + current.title);
     }
+    updateMediaSession();
   }
 
   function updatePositions() {
@@ -144,11 +224,13 @@
           }
         },
         onStateChange: function (event) {
+          updateMediaPlaybackState(event.data);
           if (event.data === window.YT.PlayerState.ENDED) {
             playNext();
           }
         },
         onError: function () {
+          updateMediaPlaybackState(null);
           setNowPlaying('Cette vidéo YouTube ne peut pas être lue.');
         }
       }
@@ -664,6 +746,7 @@
     restoreMode();
     currentIndex = tracks.length ? (mode === 'random' ? randomIndex(-1) : 0) : -1;
     bindPlayerControls();
+    setupMediaSession();
     updateModeButtons();
     updateTrackUI();
     if (tracks.length) {

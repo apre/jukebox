@@ -162,6 +162,8 @@ render_header($playlist ? $playlist['nom'] : ($user ? 'Tes playlists' : 'Playlis
   <script>
     window.JUKEBOX = <?= json_encode([
         'playlistHash' => $hash,
+        'playlistName' => (string) $playlist['nom'],
+        'ownerName' => (string) ($playlist['owner_name'] ?: 'Jukebox'),
         'tracks' => $client_tracks,
         'isOwner' => $is_owner,
         'csrf' => $is_owner ? csrf_token() : '',

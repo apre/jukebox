@@ -9,6 +9,7 @@ Application PHP/MariaDB pour créer des playlists de vidéos YouTube, les organi
 - Playlists publiques visibles dans l’annuaire et partageables par lien.
 - Lecture dans l’ordre de la playlist ou en mode aléatoire sans répétition immédiate.
 - Passage à la vidéo suivante piloté par l’API YouTube IFrame, sans rechargement de page.
+- Métadonnées et commandes Media Session en meilleur effort sur les navigateurs compatibles.
 - Réorganisation par glisser-déposer ou avec les boutons Monter/Descendre, enregistrée en base avec restauration en cas d’échec.
 - Recherche instantanée des pistes avec suggestions, filtrage insensible aux accents et navigation clavier.
 - Titres visibles limités à 40 caractères, avec titre complet dans l’info-bulle et le lecteur.
@@ -92,7 +93,7 @@ Tant que les clés étrangères ne sont pas ajoutées, l’application supprime 
 
 Une page web ne peut pas garantir la continuation du son lorsque le navigateur passe en tâche de fond ou est fermé. Le système mobile peut suspendre ou terminer l’onglet, et le lecteur YouTube intégré peut interrompre la lecture. Chrome et Firefox peuvent continuer l’audio dans certains cas, mais ce comportement ne peut pas être forcé par le site.
 
-La Media Session API peut afficher des métadonnées et des commandes sur l’écran verrouillé en meilleur effort ; elle ne maintient pas le navigateur en vie. Une lecture garantie nécessite une application native avec un service audio au premier plan, ou l’application YouTube officielle selon les fonctions et l’abonnement disponibles sur l’appareil.
+L’application utilise la Media Session API en meilleur effort pour afficher le titre, la pochette et les commandes lecture/pause/précédent/suivant sur les navigateurs compatibles. Cette API ne maintient pas le navigateur en vie et ne force pas le lecteur YouTube à continuer en tâche de fond. Une lecture garantie nécessite une application native avec un service audio au premier plan, ou l’application YouTube officielle selon les fonctions et l’abonnement disponibles sur l’appareil.
 
 ## Sécurité importante
 
