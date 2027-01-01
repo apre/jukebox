@@ -26,6 +26,7 @@ Avec [just](https://just.systems), les mêmes commandes existent : `just run`, `
 | [Utilisation](docs/utilisation.md) | Playlists, recherche, thèmes, raccourcis clavier, lecture en tâche de fond |
 | [Import Spotify](docs/spotify.md) | Fonctionnement et limites |
 | [Installation en production](docs/installation.md) | Prérequis, installation, mise à jour, proxy |
+| [Déploiement](docs/deploiement.md) | Envoyer le site par SFTP avec `bin/deploy.sh` |
 | [Configuration](docs/configuration.md) | Réglages, secrets, identifiants à révoquer |
 | [Migrations](docs/migrations.md) | Ce qui les démarre, les lancer, en écrire une |
 | [Administration](docs/administration.md) | Administrateur initial, console web, `bin/admin` |
