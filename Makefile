@@ -14,8 +14,8 @@ help: ## Affiche cette aide
 setup: ## Installe les outils (asdf) et crée .env
 	./bin/setup
 
-run: ## Lance l'application sur http://localhost:8000
-	$(ENV) php -S 127.0.0.1:$(PORT) -t . bin/router.php
+run: ## Lance l'application, avec un QR code pour le téléphone (LAN=0 : en local seulement)
+	@PORT=$(PORT) $(ENV) ./bin/serve
 
 migrate: ## Met à jour le schéma de la base (automatique avec SQLite)
 	./bin/admin migrate

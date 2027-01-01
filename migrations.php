@@ -119,7 +119,7 @@ function migrate_mysql(PDO $pdo, $directory)
     try {
         // Base de la toute première version : ses playlists n’ont pas de propriétaire.
         if (table_exists($pdo, 'sessions') && !$pdo->query("SHOW COLUMNS FROM sessions LIKE 'fk_user'")->fetch()) {
-            throw new PendingMigrations('Base trop ancienne : importe d’abord database/migrate.sql (voir README.md).');
+            throw new PendingMigrations('Base trop ancienne : importe d’abord database/migrate.sql (voir docs/migrations.md).');
         }
         $pdo->exec('CREATE TABLE IF NOT EXISTS schema_migrations (name varchar(100) NOT NULL PRIMARY KEY, applied_at varchar(19) NOT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');
         foreach (pending_migrations($pdo, $directory) as $name => $path) {
