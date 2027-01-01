@@ -137,6 +137,79 @@ main.container {
   white-space: nowrap;
 }
 
+.site-header {
+  position: relative;
+  z-index: 40;
+}
+
+.button-icon {
+  width: 1rem;
+  height: 1rem;
+  flex: none;
+}
+
+.new-playlist-menu {
+  position: relative;
+  min-width: 0;
+}
+
+.new-playlist-menu > summary {
+  list-style: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.new-playlist-menu > summary::-webkit-details-marker,
+.new-playlist-menu > summary::marker {
+  display: none;
+  content: '';
+}
+
+.new-playlist-menu[open] > summary {
+  border-color: var(--primary-dark);
+  background: var(--primary-dark);
+}
+
+.new-playlist-popover {
+  position: absolute;
+  z-index: 50;
+  top: calc(100% + 0.6rem);
+  right: 0;
+  width: min(22rem, calc(100vw - 2rem));
+  max-width: calc(100vw - 2rem);
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 14px 35px rgba(15, 23, 42, 0.2);
+}
+
+.new-playlist-form {
+  min-width: 0;
+  display: grid;
+  gap: 0.75rem;
+}
+
+.new-playlist-form > label:not(.checkbox-label) {
+  display: grid;
+  gap: 0.35rem;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.new-playlist-form input[type="text"] {
+  min-width: 0;
+}
+
+.new-playlist-form .button {
+  width: 100%;
+}
+
+.new-playlist-form .checkbox-label {
+  font-size: 0.9rem;
+}
+
 .button {
   min-height: 2.75rem;
   display: inline-flex;
@@ -394,6 +467,36 @@ input[readonly] {
 .add-track-form .button {
   min-height: 2.5rem;
   flex: none;
+}
+
+.discovery-panel {
+  min-width: 0;
+  max-width: 100%;
+  margin-top: 1rem;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.discovery-panel .add-track-compact,
+.discovery-panel .youtube-discovery {
+  margin-top: 0;
+}
+
+.discovery-panel .youtube-discovery {
+  margin-top: 1rem;
+}
+
+#discovery-toggle.active {
+  border-color: var(--primary);
+  background: #e9e7ff;
+  color: var(--primary-dark);
+}
+
+.management-bar {
+  margin-top: 1rem;
 }
 
 .youtube-discovery {
@@ -1046,8 +1149,27 @@ input[readonly] {
     padding-block: 0.75rem;
   }
 
-  .account-name {
+  .account-name,
+  .new-playlist-label {
     display: none;
+  }
+
+  .new-playlist-menu > summary {
+    min-width: 2.75rem;
+    padding-inline: 0.65rem;
+  }
+
+  .new-playlist-popover {
+    position: fixed;
+    top: 5rem;
+    right: 1rem;
+    left: 1rem;
+    width: auto;
+    max-width: none;
+  }
+
+  .discovery-panel {
+    padding: 0.75rem;
   }
 
   .account-nav {

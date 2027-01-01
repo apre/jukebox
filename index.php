@@ -43,20 +43,6 @@ render_header($playlist ? $playlist['nom'] : ($user ? 'Tes playlists' : 'Playlis
   </div>
 
   <?php if ($is_owner): ?>
-    <section class="management-bar" aria-label="Gestion de la playlist">
-      <form method="post" action="tr_visibility.php">
-        <?= csrf_field() ?>
-        <input type="hidden" name="session" value="<?= e($hash) ?>">
-        <input type="hidden" name="public" value="<?= (int) $playlist['public'] === 1 ? '0' : '1' ?>">
-        <button class="button button-secondary" type="submit"><?= (int) $playlist['public'] === 1 ? 'Rendre privée' : 'Rendre publique' ?></button>
-      </form>
-      <form method="post" action="tr_del_session.php" data-confirm="Supprimer définitivement cette playlist et toutes ses vidéos ?">
-        <?= csrf_field() ?>
-        <input type="hidden" name="session" value="<?= e($hash) ?>">
-        <button class="button button-danger" type="submit">Supprimer la playlist</button>
-      </form>
-    </section>
-
     <?php if ((int) $playlist['public'] === 1): ?>
       <section class="share-box">
         <label for="share-url">Lien public à partager</label>
@@ -82,12 +68,19 @@ render_header($playlist ? $playlist['nom'] : ($user ? 'Tes playlists' : 'Playlis
         <button class="mode-button active" type="button" data-mode="sequential" aria-pressed="true" <?= $tracks ? '' : 'disabled' ?>>Dans l’ordre</button>
         <button class="mode-button" type="button" data-mode="random" aria-pressed="false" <?= $tracks ? '' : 'disabled' ?>>Aléatoire</button>
       </div>
+      <?php if ($is_owner): ?>
+        <button id="discovery-toggle" class="button button-secondary button-small" type="button" aria-expanded="false" aria-controls="discovery-panel">
+          <svg class="button-icon" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          <span>Ajouter / rechercher</span>
+        </button>
+      <?php endif; ?>
     </div>
     <p id="now-playing" class="now-playing" aria-live="polite"><?= $tracks ? 'Appuie sur Lecture / pause pour commencer.' : 'La playlist est vide.' ?></p>
   </section>
 
   <?php if ($is_owner): ?>
-    <section class="add-track-compact" aria-label="Ajouter une vidéo YouTube">
+    <section id="discovery-panel" class="discovery-panel" aria-label="Ajouter et rechercher des vidéos" hidden>
+    <section class="add-track-compact" aria-label="Ajouter une vidéo YouTube par URL">
       <form class="add-track-form" method="post" action="play_tr.php">
         <?= csrf_field() ?>
         <input type="hidden" name="session" value="<?= e($hash) ?>">
@@ -118,18 +111,32 @@ render_header($playlist ? $playlist['nom'] : ($user ? 'Tes playlists' : 'Playlis
         </div>
       </section>
     </section>
+    </section>
+
+    <section class="management-bar" aria-label="Gestion de la playlist">
+      <form method="post" action="tr_visibility.php">
+        <?= csrf_field() ?>
+        <input type="hidden" name="session" value="<?= e($hash) ?>">
+        <input type="hidden" name="public" value="<?= (int) $playlist['public'] === 1 ? '0' : '1' ?>">
+        <button class="button button-secondary" type="submit"><?= (int) $playlist['public'] === 1 ? 'Rendre privée' : 'Rendre publique' ?></button>
+      </form>
+      <form method="post" action="tr_del_session.php" data-confirm="Supprimer définitivement cette playlist et toutes ses vidéos ?">
+        <?= csrf_field() ?>
+        <input type="hidden" name="session" value="<?= e($hash) ?>">
+        <button class="button button-danger" type="submit">Supprimer la playlist</button>
+      </form>
+    </section>
   <?php endif; ?>
 
   <section class="tracks-section">
     <div class="section-heading">
       <div>
-        <h2>Pistes</h2>
-        <?php if ($is_owner && $tracks): ?><p class="muted">Glisse la poignée ↕ ou utilise les boutons ↑ ↓ pour changer l’ordre.</p><?php endif; ?>
+        <h2>Rechercher</h2>
       </div>
     </div>
     <?php if ($tracks): ?>
       <div class="track-search">
-        <label for="track-search-input">Rechercher dans cette playlist</label>
+        <label class="sr-only" for="track-search-input">Rechercher dans cette playlist</label>
         <div class="track-search-controls">
           <input type="search" id="track-search-input" placeholder="Titre ou artiste…" autocomplete="off" role="combobox" aria-autocomplete="list" aria-haspopup="listbox" aria-expanded="false" aria-controls="track-search-results">
           <button type="button" id="track-search-clear" class="button button-quiet">Effacer</button>
@@ -195,23 +202,12 @@ render_header($playlist ? $playlist['nom'] : ($user ? 'Tes playlists' : 'Playlis
     ], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE) ?>;
   </script>
 <?php else: ?>
-  <section class="hero">
-    <p class="eyebrow">Ton jukebox YouTube</p>
-    <h1><?= $user ? 'Tes playlists, dans le bon ordre.' : 'Écoute les playlists publiques.' ?></h1>
-    <p><?= $user ? 'Crée, organise et partage ta sélection. Choisis une lecture dans l’ordre ou aléatoire.' : 'Connecte-toi pour créer tes propres playlists et gérer leur visibilité.' ?></p>
-    <?php if (!$user): ?><a class="button" href="register.php">Créer gratuitement un compte</a><?php endif; ?>
-  </section>
-
-  <?php if ($user): ?>
-    <section class="panel">
-      <h2>Nouvelle playlist</h2>
-      <form class="inline-form playlist-create-form" method="post" action="tr_session.php">
-        <?= csrf_field() ?>
-        <label class="sr-only" for="playlist-name">Nom de la playlist</label>
-        <input id="playlist-name" type="text" name="nom" maxlength="255" placeholder="Nom de la playlist" required>
-        <label class="checkbox-label"><input type="checkbox" name="public" value="1"> Publique</label>
-        <button class="button" type="submit">Créer</button>
-      </form>
+  <?php if (!$user): ?>
+    <section class="hero">
+      <p class="eyebrow">Ton jukebox YouTube</p>
+      <h1>Écoute les playlists publiques.</h1>
+      <p>Connecte-toi pour créer tes propres playlists et gérer leur visibilité.</p>
+      <a class="button" href="register.php">Créer gratuitement un compte</a>
     </section>
   <?php endif; ?>
 
@@ -229,7 +225,7 @@ render_header($playlist ? $playlist['nom'] : ($user ? 'Tes playlists' : 'Playlis
         <?php endforeach; ?>
       </div>
     <?php else: ?>
-      <div class="empty-state"><?= $user ? 'Crée ta première playlist avec le formulaire ci-dessus.' : 'Aucune playlist publique pour le moment.' ?></div>
+      <div class="empty-state"><?= $user ? 'Crée ta première playlist avec le bouton + du header.' : 'Aucune playlist publique pour le moment.' ?></div>
     <?php endif; ?>
   </section>
 <?php endif; ?>

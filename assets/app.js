@@ -770,6 +770,8 @@
     const frame = document.getElementById('direct-player-frame');
     const title = document.getElementById('direct-player-title');
     const close = document.getElementById('direct-player-close');
+    const discoveryPanel = document.getElementById('discovery-panel');
+    const discoveryToggle = document.getElementById('discovery-toggle');
     if (!form || !input || !submit || !status || !container) {
       return;
     }
@@ -836,6 +838,20 @@
       if (panel.scrollIntoView) {
         const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
         panel.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
+      }
+    }
+
+    function setDiscoveryVisible(visible) {
+      if (!discoveryPanel || !discoveryToggle) {
+        return;
+      }
+      discoveryPanel.hidden = !visible;
+      discoveryToggle.setAttribute('aria-expanded', visible ? 'true' : 'false');
+      discoveryToggle.classList.toggle('active', visible);
+      if (!visible) {
+        closeDirectPlayer();
+      } else {
+        refreshTitleScrollers();
       }
     }
 
@@ -924,6 +940,17 @@
     if (close) {
       close.addEventListener('click', closeDirectPlayer);
     }
+    if (discoveryToggle && discoveryPanel) {
+      discoveryToggle.addEventListener('click', function () {
+        setDiscoveryVisible(discoveryPanel.hidden);
+      });
+      document.addEventListener('keydown', function (event) {
+        if (event.key === 'Escape' && !discoveryPanel.hidden && discoveryPanel.contains(event.target)) {
+          setDiscoveryVisible(false);
+          discoveryToggle.focus();
+        }
+      });
+    }
 
     form.addEventListener('submit', async function (event) {
       event.preventDefault();
@@ -985,6 +1012,27 @@
     });
   }
 
+  function initPlaylistMenu() {
+    const menu = document.querySelector('.new-playlist-menu');
+    if (!menu) {
+      return;
+    }
+    document.addEventListener('click', function (event) {
+      if (menu.open && !menu.contains(event.target)) {
+        menu.open = false;
+      }
+    });
+    document.addEventListener('keydown', function (event) {
+      if (event.key === 'Escape' && menu.open) {
+        menu.open = false;
+        const summary = menu.querySelector('summary');
+        if (summary) {
+          summary.focus();
+        }
+      }
+    });
+  }
+
   function initConfirmations() {
     document.querySelectorAll('form[data-confirm]').forEach(function (form) {
       form.addEventListener('submit', function (event) {
@@ -1023,6 +1071,7 @@
 
   function init() {
     initConfirmations();
+    initPlaylistMenu();
     initShare();
     if (!config) {
       return;
