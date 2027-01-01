@@ -1,14 +1,31 @@
 <?php
 
+/** Réglage lu dans l’environnement ou, à défaut, dans config.php (voir config.example.php). */
+function config_value($name, $default = '')
+{
+    static $config = null;
+    if ($config === null) {
+        $file = __DIR__ . '/config.php';
+        $config = is_file($file) ? require $file : [];
+        if (!is_array($config)) {
+            throw new RuntimeException('config.php doit renvoyer un tableau : voir config.example.php.');
+        }
+    }
+    $value = getenv($name);
+    if (is_string($value) && $value !== '') {
+        return $value;
+    }
+    return isset($config[$name]) && (string) $config[$name] !== '' ? (string) $config[$name] : $default;
+}
+
 /**
- * Ouvre la base décrite par les variables DB_* : SQLite par défaut, ou MariaDB.
+ * Ouvre la base décrite par les réglages DB_* : SQLite par défaut, ou MariaDB.
  * Les tests passent le préfixe TEST_ pour viser leur propre base.
  */
 function connect_database($prefix = '')
 {
     $env = function ($name, $default = '') use ($prefix) {
-        $value = getenv($prefix . $name);
-        return is_string($value) && $value !== '' ? $value : $default;
+        return config_value($prefix . $name, $default);
     };
     $options = [
         PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
@@ -33,7 +50,7 @@ function connect_database($prefix = '')
 
     if ($driver === 'mysql') {
         if ($env('DB_USER') === '') {
-            throw new RuntimeException('La variable DB_USER doit être définie.');
+            throw new RuntimeException('DB_USER doit être défini, dans l’environnement ou dans config.php.');
         }
         $dsn = sprintf('mysql:host=%s;port=%d;dbname=%s;charset=utf8mb4', $env('DB_HOST', 'localhost'), $env('DB_PORT', '3306'), $env('DB_NAME', 'jukebox'));
         $options[PDO::ATTR_EMULATE_PREPARES] = false;

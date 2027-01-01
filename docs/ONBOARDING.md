@@ -118,7 +118,8 @@ $playlist = load_playlist_or_exit($hash, true); // refuse les non-propriétaires
 - **Schéma :** toute modification se fait dans `database/schema.sql` et dans `database/schema.sqlite.sql`. Une base MariaDB existante n'est pas mise à jour automatiquement. Pour SQLite, une nouvelle table est ajoutée si tu mets son nom dans le contrôle de `connect_inc.php` ; une colonne ajoutée, non.
 - **HTML :** toute valeur affichée passe par `e()`.
 - **Nouvelle action :** ajoute-la à `writes()` dans `tests/Integration/AccessTest.php`. Les contrôles ci-dessus seront alors testés.
-- **Secrets :** uniquement dans `.env`, jamais dans le code ni dans `.env.example`. Un secret committé doit être révoqué : le supprimer dans un commit suivant ne suffit pas.
+- **Réglages :** lis-les avec `config_value()`, jamais avec `getenv()` : la production utilise `config.php`, sans variables d'environnement.
+- **Secrets :** uniquement dans `.env` en local et `config.php` en production, jamais dans le code ni dans `.env.example`. Un secret committé doit être révoqué : le supprimer dans un commit suivant ne suffit pas.
 - **Avant un commit :** `make test` doit passer.
 
 ## 7. En cas de problème
@@ -128,7 +129,7 @@ $playlist = load_playlist_or_exit($hash, true); // refuse les non-propriétaires
 | `Definition 8.x.y not found` pendant `make setup` | Le plugin asdf ne connaît pas cette version de PHP : `asdf plugin update php`, puis relance |
 | La compilation de PHP échoue | Une bibliothèque manque : son nom est dans le message d'erreur. Installe le paquet `-dev` correspondant |
 | `could not find driver` | PHP a été compilé sans `pdo_sqlite` : relance `make setup` et suis ses instructions |
-| `La variable DB_USER doit être définie` | `DB_DRIVER=mysql` sans les autres lignes `DB_*` dans `.env` |
+| `DB_USER doit être défini` | `DB_DRIVER=mysql` sans les autres lignes `DB_*` dans `.env` |
 | `Access denied` après un changement de `DB_*` dans `.env` | MariaDB n'applique ces valeurs qu'à la création de la base. Remets les anciennes |
 | Port 3307 déjà utilisé | Change `DB_PORT` dans `.env` avant le premier `make db-up` |
 | Port 3308 déjà utilisé | `make test-mysql TEST_DB_PORT=3309` |

@@ -325,9 +325,9 @@ function youtube_api_get($path, $params)
     if (!in_array($path, ['search', 'videos'], true)) {
         throw new InvalidArgumentException('Endpoint YouTube invalide.');
     }
-    $api_key = getenv('YOUTUBE_API_KEY');
-    if (!is_string($api_key) || $api_key === '') {
-        throw new RuntimeException('La variable YOUTUBE_API_KEY doit être définie.');
+    $api_key = config_value('YOUTUBE_API_KEY');
+    if ($api_key === '') {
+        throw new RuntimeException('YOUTUBE_API_KEY doit être défini, dans l’environnement ou dans config.php.');
     }
 
     $params['key'] = $api_key;

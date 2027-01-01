@@ -38,15 +38,21 @@ make test
 
 ## Secrets
 
-En local, les secrets sont dans `.env`, ignoré par Git, et injectés par [dotenvx](https://dotenvx.com).
+En local, les secrets sont dans `.env`, ignoré par Git, et injectés par [dotenvx](https://dotenvx.com). En production, ils sont dans `config.php`, lui aussi ignoré par Git : voir [Configuration](#configuration).
 
 La racine du site étant celle du dépôt, `.htaccess` bloque l’accès HTTP à `.env`, `.git` et aux fichiers internes. Ce fichier n’a d’effet que sous Apache avec `AllowOverride` : avec un autre serveur, ajoute une règle équivalente avant d’y déposer un `.env`.
 
 ## Configuration
 
-Définis les variables d’environnement du serveur web :
+En production, copie `config.example.php` vers `config.php` sur le serveur et remplis-le. PHP le lit à chaque requête, pour le site comme pour `bin/admin`, sans dotenvx ni variable d’environnement.
 
-| Variable | Rôle |
+- Limite sa lecture : `chmod 600`, ou `640` si PHP tourne sous un autre utilisateur.
+- De préférence, garde les valeurs hors du dossier public. `config.php` ne contient alors que `<?php return require '/home/compte/secrets/jukebox.php';`.
+- N’envoie ni `.env` ni `.git` sur le serveur.
+
+Une variable d’environnement du même nom, si le serveur en définit, passe avant `config.php`.
+
+| Réglage | Rôle |
 | --- | --- |
 | `DB_DRIVER` | `sqlite` ou `mysql` (MariaDB). Par défaut `sqlite`, sauf si `DB_USER` est défini |
 | `DB_PATH` | Chemin absolu du fichier SQLite, `database/jukebox.sqlite` par défaut |
@@ -63,7 +69,7 @@ La recherche utilise `search.list`, qui consomme davantage de quota que `videos.
 
 ## Installation neuve
 
-1. Configure les variables d’environnement.
+1. Crée `config.php` (voir [Configuration](#configuration)).
 2. Prépare la base :
    - **SQLite** : rien à importer, le fichier est créé à la première visite. Le serveur web doit pouvoir écrire dans son dossier. S’il reste sous la racine du site, vérifie que `.htaccess` est bien appliqué ; sinon, place-le ailleurs avec `DB_PATH`.
    - **MariaDB** : crée une base `jukebox` en `utf8mb4` et importe `database/schema.sql`.
@@ -130,7 +136,7 @@ L’IP est celle de `REMOTE_ADDR`. Derrière un proxy inverse, configure le serv
 
 ## Administration
 
-`bin/admin` gère le serveur en ligne de commande. Il lit `.env` s’il existe, sinon les variables `DB_*` de l’environnement : vérifie la base visée avec `bin/admin stats`.
+`bin/admin` gère le serveur en ligne de commande. Il utilise la même configuration que le site : vérifie la base visée avec `bin/admin stats`.
 
 ```bash
 bin/admin                                  # toutes les commandes
