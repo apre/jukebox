@@ -699,6 +699,23 @@ input[readonly] {
   margin-top: 1rem;
 }
 
+.management-actions {
+  max-width: 100%;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.management-actions form {
+  min-width: 0;
+  margin: 0;
+}
+
+.management-actions .button {
+  white-space: normal;
+}
+
 .mode-switch {
   display: inline-flex;
   overflow: hidden;
@@ -1203,6 +1220,19 @@ input[readonly] {
 
   .management-bar form,
   .management-bar .button {
+    width: 100%;
+  }
+
+  .management-actions {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+
+  .management-actions form {
+    flex: 1 1 9rem;
+  }
+
+  .management-actions .button {
     width: 100%;
   }
 

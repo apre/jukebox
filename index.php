@@ -73,6 +73,19 @@ render_header($playlist ? $playlist['nom'] : ($user ? 'Tes playlists' : 'Playlis
           <svg class="button-icon" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
           <span>Ajouter / rechercher</span>
         </button>
+        <div class="management-actions">
+          <form method="post" action="tr_visibility.php">
+            <?= csrf_field() ?>
+            <input type="hidden" name="session" value="<?= e($hash) ?>">
+            <input type="hidden" name="public" value="<?= (int) $playlist['public'] === 1 ? '0' : '1' ?>">
+            <button class="button button-secondary button-small" type="submit"><?= (int) $playlist['public'] === 1 ? 'Rendre privée' : 'Rendre publique' ?></button>
+          </form>
+          <form method="post" action="tr_del_session.php" data-confirm="Supprimer définitivement cette playlist et toutes ses vidéos ?">
+            <?= csrf_field() ?>
+            <input type="hidden" name="session" value="<?= e($hash) ?>">
+            <button class="button button-danger button-small" type="submit">Supprimer la playlist</button>
+          </form>
+        </div>
       <?php endif; ?>
     </div>
     <p id="now-playing" class="now-playing" aria-live="polite"><?= $tracks ? 'Appuie sur Lecture / pause pour commencer.' : 'La playlist est vide.' ?></p>
@@ -113,19 +126,6 @@ render_header($playlist ? $playlist['nom'] : ($user ? 'Tes playlists' : 'Playlis
     </section>
     </section>
 
-    <section class="management-bar" aria-label="Gestion de la playlist">
-      <form method="post" action="tr_visibility.php">
-        <?= csrf_field() ?>
-        <input type="hidden" name="session" value="<?= e($hash) ?>">
-        <input type="hidden" name="public" value="<?= (int) $playlist['public'] === 1 ? '0' : '1' ?>">
-        <button class="button button-secondary" type="submit"><?= (int) $playlist['public'] === 1 ? 'Rendre privée' : 'Rendre publique' ?></button>
-      </form>
-      <form method="post" action="tr_del_session.php" data-confirm="Supprimer définitivement cette playlist et toutes ses vidéos ?">
-        <?= csrf_field() ?>
-        <input type="hidden" name="session" value="<?= e($hash) ?>">
-        <button class="button button-danger" type="submit">Supprimer la playlist</button>
-      </form>
-    </section>
   <?php endif; ?>
 
   <section class="tracks-section">
