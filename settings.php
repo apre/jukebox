@@ -2,6 +2,7 @@
 
 require_once __DIR__ . '/bootstrap.php';
 require_once __DIR__ . '/layout.php';
+require_once __DIR__ . '/audio_files.php';
 
 $user = require_user();
 $settings = user_settings($user);
@@ -46,6 +47,13 @@ render_header('Réglages', $user);
         </select>
       </label>
     <?php endforeach; ?>
+    <?php if (is_audio_allowed($user)): ?>
+      <div>
+        <?php // Une case décochée n’est pas envoyée : ce champ porte alors la réponse. ?>
+        <input type="hidden" name="audio_source" value="youtube">
+        <label class="checkbox-label setting-checkbox"><input type="checkbox" name="audio_source" value="storage"<?= $settings['audio_source'] === 'storage' ? ' checked' : '' ?>> Lire mes fichiers audio plutôt que YouTube, quand il y en a un</label>
+      </div>
+    <?php endif; ?>
     <button class="button" type="submit">Enregistrer</button>
   </form>
 </section>

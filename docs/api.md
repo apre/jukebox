@@ -146,7 +146,7 @@ Réponse 204. 404 : ce titre n’est pas dans les playlists du compte, ou n’a 
 
 ## Téléphones
 
-Chaque téléphone crée sa paire de clés et attend que l’utilisateur l’autorise depuis son ordinateur. **Ne jamais autoriser un téléphone sans demander** : le site pourrait en proposer un faux.
+« Téléphone » désigne tout navigateur qui lit les fichiers. Chaque téléphone crée sa paire de clés et attend que l’utilisateur l’autorise depuis son ordinateur. **Ne jamais autoriser un téléphone sans demander** : le site pourrait en proposer un faux.
 
 ### `devices`
 

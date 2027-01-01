@@ -267,6 +267,7 @@ function user_setting_choices()
         'play_mode' => ['sequential', 'random'],
         'shortcuts' => ['on', 'off'],
         'crt' => ['on', 'off'],
+        'audio_source' => ['storage', 'youtube'],
     ];
 }
 

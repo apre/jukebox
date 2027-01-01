@@ -817,6 +817,28 @@ input[readonly] {
   border: 0;
 }
 
+/* Lecteur des fichiers de l’utilisateur, par-dessus celui de YouTube. */
+.player-frame {
+  position: relative;
+}
+
+.player-frame.has-storage > :not(.storage-player) {
+  visibility: hidden;
+}
+
+.storage-player {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-items: end;
+  padding: 0.75rem;
+  background: #050505 center / contain no-repeat;
+}
+
+.storage-player audio {
+  width: 100%;
+}
+
 .player-empty {
   display: grid;
   place-items: center;
@@ -886,6 +908,11 @@ input[readonly] {
   margin: 0.5rem 0 0;
   color: var(--muted);
   white-space: normal;
+}
+
+.storage-notice {
+  margin: 0.5rem 0 0;
+  overflow-wrap: anywhere;
 }
 
 .player-section,
@@ -1298,6 +1325,14 @@ input[readonly] {
 
 .stack-form .checkbox-label {
   display: inline-flex;
+}
+
+.stack-form .setting-checkbox {
+  white-space: normal;
+}
+
+.setting-checkbox input {
+  flex: none;
 }
 
 .auth-switch {

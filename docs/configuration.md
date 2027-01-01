@@ -20,7 +20,7 @@ Une variable d’environnement du même nom, si le serveur en définit, passe av
 | `DB_AUTO_MIGRATE` | `1` applique les migrations à la première visite, `0` non. Par défaut `1` avec SQLite, `0` avec MariaDB |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_NAME` | Administrateur à créer (voir [Administrateur initial](administration.md#administrateur-initial)). Dans `config.php`, les deux premiers ouvrent aussi [`migrate.php`](migrations.md#les-lancer-depuis-le-navigateur) |
 | `MAIL_FROM` | Expéditeur des e-mails. Vide, l’envoi est désactivé |
-| `OFFLINE_AUDIO` | `1` laisse les comptes autorisés [envoyer leurs fichiers audio](architecture.md#ouvrir-la-fonction). Fermé par défaut |
+| `OFFLINE_AUDIO` | `1` laisse les comptes autorisés [envoyer leurs fichiers audio](architecture.md#ouvrir-la-fonction) et les lire sur le site. Fermé par défaut |
 | `AUDIO_QUOTA_MB` | Place de chaque compte pour ces fichiers, 1000 Mo par défaut |
 | `AUDIO_PATH` | Dossier des fichiers audio chiffrés, `database/audio` par défaut |
 | `YOUTUBE_API_KEY` | Clé YouTube Data API v3, obligatoire pour ajouter des vidéos |

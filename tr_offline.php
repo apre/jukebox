@@ -1,0 +1,53 @@
+<?php
+
+/**
+ * Navigateurs du propriétaire, en JSON. Action « device » :
+ *   avec public_key et session : enregistre ce navigateur ;
+ *   avec id : renvoie la clé du compte chiffrée pour lui, null s’il n’est pas autorisé.
+ * Comme audio.php, répond 404 à tous ceux que la fonction ne concerne pas.
+ */
+
+require_once __DIR__ . '/bootstrap.php';
+require_once __DIR__ . '/audio_files.php';
+
+header('Cache-Control: no-store');
+$user = current_user();
+$not_found = ['error' => 'Introuvable.'];
+if (!is_audio_allowed($user)) {
+    json_response(404, $not_found);
+}
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    header('Allow: POST');
+    json_response(405, ['error' => 'Méthode non autorisée.']);
+}
+if (!csrf_is_valid()) {
+    json_response(419, ['error' => 'La session a expiré.']);
+}
+
+$input = json_decode(file_get_contents('php://input'), true);
+$field = function ($name) use ($input) {
+    return is_array($input) && isset($input[$name]) && is_string($input[$name]) ? $input[$name] : '';
+};
+if ($field('action') !== 'device') {
+    json_response(400, ['error' => 'Requête invalide.']);
+}
+
+if ($field('id') !== '') {
+    $device = db_query('SELECT id, wrapped_key FROM audio_devices WHERE id = ? AND fk_user = ?', [$field('id'), $user['id']])->fetch();
+    $device ? json_response(200, $device) : json_response(404, $not_found);
+}
+
+// RSA 3072 bits, SPKI : toujours 422 octets, soit 564 caractères en base64. bin/jb vérifie la clé elle-même.
+if (!preg_match('~^[A-Za-z0-9+/]{563}=$~D', $field('public_key'))) {
+    json_response(400, ['error' => 'Clé invalide.']);
+}
+// Un navigateur n’est enregistré que s’il a un fichier à lire.
+$playlist = find_playlist($field('session'));
+$has_file = $playlist && is_playlist_owner($playlist, $user) && db_query(
+    "SELECT 1 FROM playlist p JOIN audio_files a ON a.yt_code = p.yt_code WHERE p.fk_session = ? AND a.fk_user = ? AND a.status = 'ready' LIMIT 1",
+    [$playlist['id'], $user['id']]
+)->fetchColumn() !== false;
+if (!$has_file) {
+    json_response(404, $not_found);
+}
+json_response(200, ['id' => add_audio_device($user['id'], $field('public_key')), 'wrapped_key' => null]);
