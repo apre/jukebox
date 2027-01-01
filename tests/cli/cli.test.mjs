@@ -1,13 +1,15 @@
 // bin/jb sans site ni réseau : chiffrement, secret et contrôle des fichiers.
 
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync, statSync, truncateSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { decryptTrack, encryptTrack } from '../../assets/jbx.js';
 import { audioFormat, readAudio } from '../../cli/audio.mjs';
-import { accountKey, createSecret, readSecret, secretId, wrapAccountKey } from '../../cli/keys.mjs';
+import { accountKey, createSecret, pairingCode, readSecret, secretId, wrapAccountKey } from '../../cli/keys.mjs';
+import { qrCode, qrText } from '../../cli/qr.mjs';
 import { compute, INPUT } from './vectors.mjs';
 
 const root = mkdtempSync(join(tmpdir(), 'jukebox-cli-'));
@@ -49,6 +51,7 @@ test('Les valeurs de test de docs/api.md sont justes', async () => {
   }
   const bytes = Buffer.from(INPUT.secret, 'hex');
   assert.equal(secretId(bytes), expected.key_id);
+  assert.equal(await pairingCode(bytes, INPUT.user_id), expected.pairing_code);
   const audio = await decryptTrack(await accountKey(bytes, INPUT.user_id), INPUT.id, INPUT.yt_code, new Uint8Array(Buffer.from(expected.file, 'hex')));
   assert.equal(Buffer.from(audio).toString('hex'), INPUT.audio);
 });
@@ -90,4 +93,18 @@ test('Reconnaît MP3 et M4A d’après le contenu', async () => {
   truncateSync(path, 50 * 1024 * 1024 + 1);
   await assert.rejects(readAudio(path), /trop lourd/);
   await assert.rejects(readAudio(root), /introuvable/);
+});
+
+test('Le QR code est celui de qrencode, pour une petite et une grande version', () => {
+  // Empreintes de « qrencode -8 -l M -m 0 -t ASCII », pour le même masque.
+  const digest = (modules) => createHash('sha256').update(modules.map((row) => row.map(Number).join('')).join('\n')).digest('hex').slice(0, 16);
+  assert.equal(digest(qrCode('https://jukebox.example.com/pair.php#' + 'aZ9-_k'.repeat(8), 4)), '9848d48bb4533deb');
+  assert.equal(digest(qrCode('x'.repeat(213), 0)), 'f8a692e420006d88');
+  assert.equal(qrCode('x'.repeat(214)), null);
+  // Relit le dessin du terminal : deux lignes de modules par ligne de texte, marge de 4.
+  const modules = qrCode('a');
+  const lines = qrText(modules).split('\n').map((line) => [...line.replace(/\x1b\[[\d;]*m/g, '')]);
+  const read = modules.map((row, y) => row.map((_, x) => ((y + 4) % 2 ? '▄█' : '▀█').includes(lines[(y + 4) >> 1][x + 4])));
+  assert.deepEqual(read, modules);
+  assert.ok(lines.every((line) => line.length === modules.length + 8 && line.slice(0, 4).join('') === '    '));
 });

@@ -165,8 +165,7 @@ switch ($action) {
 
     case 'device':
         $wrapped = api_text($_POST, 'wrapped_key');
-        // RSA 3072 bits : toujours 384 octets, soit 512 caractères en base64.
-        if (!preg_match('~^[A-Za-z0-9+/]{512}$~D', $wrapped)) {
+        if (!is_wrapped_audio_key($wrapped)) {
             api_response(400, 'Clé invalide.');
         }
         $updated = db_query('UPDATE audio_devices SET wrapped_key = ? WHERE id = ? AND fk_user = ? AND wrapped_key IS NULL', [$wrapped, api_text($_GET, 'id'), $user['id']])->rowCount();

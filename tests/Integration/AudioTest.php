@@ -312,6 +312,57 @@ final class AudioTest extends IntegrationTestCase
         self::assertNull($browser->postJson('tr_offline.php', $ask)->json()['wrapped_key']);
     }
 
+    #[TestDox('jb pair : lien avec la clé du compte, et navigateur qui dépose sa propre clé')]
+    public function testPair(): void
+    {
+        $alice = $this->createAllowedUser('alice');
+        $this->createAllowedUser('bob');
+        $track = (string) $this->track($alice);
+        $song = $this->directory . '/a.mp3';
+        file_put_contents($song, 'ID3 audio');
+        $this->succeed(['login', Server::instance()->url, 'alice@example.com', '--stdin'], self::PASSWORD);
+        $this->refuse(['pair'], 'envoie d’abord un fichier');
+        $browser = $this->login('alice');
+        $register = ['action' => 'device', 'public_key' => self::publicKey()];
+        self::assertSame(404, $browser->postJson('tr_offline.php', $register)->status, 'Aucun fichier envoyé.');
+        $this->succeed(['upload', $track, $song]);
+
+        $pair = $this->json(['pair']);
+        self::assertSame(Server::instance()->url . '/pair.php#' . $pair['code'], $pair['url']);
+        $secret = hex2bin(trim(file_get_contents(glob($this->directory . '/jukebox/secret-*')[0])));
+        $key = hash_hkdf('sha256', $secret, 32, 'jukebox-account|' . $alice);
+        $bytes = base64_decode(strtr($pair['code'], '-_', '+/'), true);
+        self::assertSame($key . substr(hash('sha256', 'jukebox-pair|' . $alice . '|' . $key, true), 0, 4), $bytes);
+        self::assertStringContainsString($pair['url'], $this->succeed(['pair']));
+
+        $device = $browser->postJson('tr_offline.php', $register)->json()['id'];
+        $authorize = ['action' => 'authorize', 'id' => $device, 'wrapped_key' => str_repeat('A', 512)];
+        self::assertSame(404, $this->login('bob')->postJson('tr_offline.php', $authorize)->status);
+        self::assertSame(404, $this->visitor()->postJson('tr_offline.php', $authorize)->status);
+        self::assertSame(400, $browser->postJson('tr_offline.php', ['wrapped_key' => 'courte'] + $authorize)->status);
+        self::assertSame(404, $browser->postJson('tr_offline.php', ['id' => uuid7()] + $authorize)->status);
+        self::assertNull(self::rows('SELECT wrapped_key FROM audio_devices')[0]['wrapped_key']);
+        foreach (['A', 'B'] as $letter) {
+            self::assertSame(200, $browser->postJson('tr_offline.php', ['wrapped_key' => str_repeat($letter, 512)] + $authorize)->status);
+            self::assertSame(str_repeat($letter, 512), self::rows('SELECT wrapped_key FROM audio_devices')[0]['wrapped_key']);
+        }
+    }
+
+    #[TestDox('pair.php : formulaire si la fonction est ouverte, et retour après la connexion')]
+    public function testPairPage(): void
+    {
+        $alice = $this->createUser('alice');
+        $visitor = $this->visitor();
+        self::assertStringContainsString('login.php?next=pair', $visitor->get('pair.php')->body);
+        self::assertStringContainsString('name="next" value="pair"', $visitor->get('login.php?next=pair')->body);
+        $form = ['email' => 'alice@example.com', 'password' => self::PASSWORD];
+        self::assertSame('index.php', $this->visitor()->post('login.php', $form + ['next' => 'https://example.com'])->location);
+        self::assertSame('pair.php', $visitor->post('login.php', $form + ['next' => 'pair'])->location);
+        self::assertStringNotContainsString('pair-form', $visitor->get('pair.php')->body);
+        self::execute('UPDATE users SET offline_audio = 1 WHERE id = ?', [$alice]);
+        self::assertStringContainsString('pair-form', $visitor->get('pair.php')->body);
+    }
+
     #[TestDox('Réglage : fichiers d’abord par défaut, YouTube seul si la case est décochée')]
     public function testSource(): void
     {

@@ -10,7 +10,8 @@ import { Writable } from 'node:stream';
 import { parseArgs } from 'node:util';
 import { encryptTrack } from '../assets/jbx.js';
 import { readAudio } from './audio.mjs';
-import { accountKey, createSecret, readSecret, secretId, wrapAccountKey } from './keys.mjs';
+import { accountKey, createSecret, pairingCode, readSecret, secretId, wrapAccountKey } from './keys.mjs';
+import { qrCode, qrText } from './qr.mjs';
 
 const directory = join(process.env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'jukebox');
 const loginFile = join(directory, 'login.json');
@@ -437,6 +438,32 @@ const commands = {
     return { ...track, status: 'ready', size: file.length };
   },
 
+  async pair() {
+    const login = readLogin();
+    if (!(await call(login, { action: 'account' })).key_id) {
+      throw new Error('Rien à lire pour l’instant : envoie d’abord un fichier avec « jb upload ».');
+    }
+    const code = await pairingCode(await accountSecret(login), login.user_id);
+    const url = login.site + 'pair.php#' + code;
+    const isLocal = new URL(login.site).protocol === 'http:';
+    const modules = qrCode(url);
+    // Un QR code ne sert qu’à l’écran, et un téléphone ne peut pas ouvrir « localhost ».
+    if (!json && !isLocal && modules && process.stdout.isTTY) {
+      console.log('\n' + qrText(modules) + '\n');
+      say('Scanne ce QR code avec ton téléphone, ou ouvre ce lien dans le navigateur à autoriser :');
+    } else {
+      say('Ouvre ce lien dans le navigateur à autoriser :');
+    }
+    say('');
+    say(url);
+    say('');
+    if (isLocal) {
+      say('Pas de QR code : un téléphone ne peut pas ouvrir cette adresse. Il faut un site en HTTPS.');
+    }
+    say('Garde-le pour toi, comme un mot de passe : il contient la clé de tes fichiers et n’expire pas.');
+    return { url, code };
+  },
+
   async devices([id]) {
     const login = readLogin();
     const devices = await call(login, { action: 'devices' });
@@ -487,7 +514,8 @@ const SYNTAX = {
   cd: ['[playlist]', 'Choisit une playlist ; « cd / » en sort', []],
   upload: ['<titre> <fichier>', 'Chiffre un fichier MP3 ou M4A et l’associe à un titre', ['replace']],
   rm: ['<titre>...', 'Supprime du site le fichier d’un titre, pour en envoyer un autre', []],
-  devices: ['[id]', 'Téléphones en attente ; avec un id, autorise ce téléphone', []],
+  pair: ['', 'Autorise un navigateur à lire tes fichiers, par QR code ou par lien', []],
+  devices: ['[id]', 'Navigateurs en attente ; avec un id, autorise celui-là', []],
   reset: ['', 'Secret perdu : supprime tes fichiers du site pour recommencer', ['yes']],
   // Remplacée par ls, et absente de l’aide : gardée pour les scripts.
   list: ['', 'Titres demandés hors connexion, et leur état', ['all']],

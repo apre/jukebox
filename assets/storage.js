@@ -40,13 +40,28 @@ function audioType(audio) {
   return String.fromCharCode(...new Uint8Array(audio, 4, 4)) === 'ftyp' ? 'audio/mp4' : 'audio/mpeg';
 }
 
-/** options : account (numéro du compte), playlist (code de la playlist), csrf. */
+/** Clé contenue dans le code de « jb pair » : 32 octets, puis 4 de contrôle, en base64url. */
+async function readPairingCode(text, account) {
+  // Le lien entier peut être collé à la place du code.
+  const code = text.trim().replace(/^.*#/, '');
+  const bytes = /^[\w-]{48}$/.test(code) ? fromBase64(code.replaceAll('-', '+').replaceAll('_', '/')) : null;
+  const key = bytes && bytes.slice(0, 32);
+  const prefix = new TextEncoder().encode('jukebox-pair|' + account + '|');
+  const check = bytes && new Uint8Array(await crypto.subtle.digest('SHA-256', new Uint8Array([...prefix, ...key])));
+  if (!bytes || !bytes.slice(32).every(function (byte, i) { return byte === check[i]; })) {
+    throw new Error('ce code est incomplet, ou fait pour un autre compte');
+  }
+  return key;
+}
+
+/** options : account (numéro du compte), csrf, et playlist (code de la playlist ouverte), facultatif. */
 export function openStorage(options) {
   // Un même domaine peut porter plusieurs Jukebox, chacun dans son dossier.
   const site = new URL('.', document.baseURI).pathname;
   const slot = site + '|' + options.account;
   let accountKey = null;
   let deviceId = null;
+  let publicKey = '';
   let refreshing = null;
 
   async function ask(fields) {
@@ -60,6 +75,9 @@ export function openStorage(options) {
     });
     if (response.status === 404 && fields.id) {
       return null; // oublié par le site
+    }
+    if (response.status === 404) {
+      throw new Error('ton compte n’a pas encore de fichier audio');
     }
     if (!response.ok) {
       throw new Error('le site répond ' + response.status);
@@ -83,20 +101,35 @@ export function openStorage(options) {
       await withDevices('readwrite', function (store) { return store.put(device, slot); });
     }
     deviceId = device.id;
+    publicKey = device.publicKey;
     accountKey = answer.wrapped_key
       ? await crypto.subtle.unwrapKey('raw', fromBase64(answer.wrapped_key), device.privateKey, RSA, 'AES-GCM', false, ['decrypt'])
       : null;
   }
 
+  function refresh() {
+    if (!refreshing) {
+      // Deux onglets ouverts ensemble ne s’enregistrent pas chacun de leur côté.
+      const run = navigator.locks ? navigator.locks.request('jukebox-device' + slot, connect) : connect();
+      refreshing = run.then(function () { return accountKey !== null; }).finally(function () { refreshing = null; });
+    }
+    return refreshing;
+  }
+
   return {
     /** Ce navigateur peut-il lire les fichiers ? Sinon, deviceId() est à autoriser avec bin/jb. */
-    refresh: function () {
-      if (!refreshing) {
-        // Deux onglets ouverts ensemble ne s’enregistrent pas chacun de leur côté.
-        const run = navigator.locks ? navigator.locks.request('jukebox-device' + slot, connect) : connect();
-        refreshing = run.then(function () { return accountKey !== null; }).finally(function () { refreshing = null; });
+    refresh: refresh,
+    /** Autorise ce navigateur lui-même : chiffre pour lui la clé reçue de « jb pair », comme le fait « jb devices ». */
+    pair: async function (code) {
+      const key = await readPairingCode(code, options.account);
+      await refresh();
+      const own = await crypto.subtle.importKey('spki', fromBase64(publicKey), RSA, false, ['encrypt']);
+      const wrapped = toBase64(await crypto.subtle.encrypt({ name: RSA.name }, own, key));
+      key.fill(0);
+      if (!await ask({ action: 'authorize', id: deviceId, wrapped_key: wrapped })) {
+        throw new Error('ce navigateur n’est plus connu du site, recharge la page');
       }
-      return refreshing;
+      await refresh();
     },
     isReady: function () { return accountKey !== null; },
     deviceId: function () { return deviceId; },

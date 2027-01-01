@@ -90,7 +90,7 @@ flowchart LR
 
 - Le mot de passe n’intervient pas : le changer ne touche à aucun fichier, mais déconnecte `bin/jb`.
 - « Téléphone » désigne ici tout navigateur, aussi celui d’un ordinateur.
-- Un nouveau téléphone est autorisé depuis l’ordinateur, avec `jb devices`.
+- Un nouveau navigateur est autorisé depuis l’ordinateur, avec `jb pair` ou `jb devices`.
 - Chaque fichier est lié à son titre : abîmé ou échangé avec un autre, il est refusé.
 
 Ce que cela ne protège pas : qui contrôle le site pendant qu’il tourne peut modifier le JavaScript envoyé au téléphone, ou proposer un faux téléphone à autoriser.
@@ -116,6 +116,12 @@ sequenceDiagram
     Note over N: déchiffre en mémoire, puis lit
 ```
 
+Le schéma montre `jb devices`. **`jb pair` est plus simple** : il affiche un QR code et un lien vers `pair.php`, qui contient la clé du compte. Le navigateur la chiffre pour lui-même et la dépose sur le site, comme l’aurait fait l’outil, puis l’oublie.
+
+- La clé est après le `#` du lien : elle n’est pas envoyée au site, et la page l’efface de la barre d’adresse. Si l’utilisateur n’est pas connecté, elle attend dans `sessionStorage`, propre à l’onglet, et en est retirée au retour.
+- Ce lien n’expire pas et ouvre tous les fichiers du compte : il se garde comme un mot de passe. Il faut aussi être connecté au compte pour télécharger les fichiers.
+- Au moment de l’import, un site piraté pourrait voler la clé. `jb devices` évite ce risque.
+
 - Un titre qui a un fichier est lu depuis ce fichier, sans ouvrir YouTube. La case « Lire mes fichiers audio plutôt que YouTube » des réglages, cochée par défaut, permet de revenir à YouTube.
 - **YouTube prend le relais** tant que le navigateur n’est pas autorisé, ou si un fichier ne peut pas être lu. Un message dit pourquoi.
 - Le navigateur s’enregistre en ouvrant une playlist qui a au moins un fichier. Jamais autorisé, il est oublié après 30 jours.
@@ -133,6 +139,8 @@ sequenceDiagram
 | `bin/jb`, `cli/` | L’outil, en Node et sans dépendance |
 | `audio.php` | Envoie un fichier chiffré à son propriétaire |
 | `tr_offline.php` | Enregistre un navigateur et lui remet sa clé |
+| `pair.php`, `assets/pair.js` | Autorise un navigateur avec le lien de `jb pair` |
+| `cli/qr.mjs` | QR code dans le terminal |
 | `assets/storage.js` | Clés du navigateur, téléchargement et déchiffrement ; le lecteur est dans `assets/app.js` |
 | `assets/jbx.js` | Chiffrement et déchiffrement, commun à l’outil et au téléphone |
 | `audio_files` (table) | Un titre par compte : état, taille |
@@ -162,6 +170,7 @@ bin/jb ls                # ses titres, avec leur numéro
 bin/jb ls --missing      # seulement ceux sans fichier
 bin/jb upload 318 ~/Musique/chanson.mp3
 bin/jb rm 318            # supprime le fichier du site, pour en envoyer un autre
+bin/jb pair              # autorise un navigateur à lire tes fichiers
 bin/jb ls --json         # toutes les commandes acceptent --json
 bin/jb logout
 ```

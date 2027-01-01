@@ -21,6 +21,7 @@ export function compute({ secret, user_id, id, yt_code, iv, audio }) {
   return {
     key_id: createHash('sha256').update('jukebox-key-id|').update(bytes).digest('hex'),
     account_key: key.toString('hex'),
+    pairing_code: Buffer.concat([key, createHash('sha256').update('jukebox-pair|' + user_id + '|').update(key).digest().subarray(0, 4)]).toString('base64url'),
     file: file.toString('hex'),
   };
 }

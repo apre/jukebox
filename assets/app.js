@@ -222,8 +222,8 @@
     return false;
   }
 
-  /** Message sous le lecteur. command : commande à recopier, mise en évidence. */
-  function setStorageNotice(message, command) {
+  /** Message sous le lecteur. parts : texte ou éléments qui le suivent ; il demande alors une action, et se voit mieux. */
+  function setStorageNotice(message, parts) {
     let notice = document.getElementById('storage-notice');
     if (!notice) {
       notice = document.createElement('p');
@@ -234,19 +234,25 @@
     }
     notice.hidden = message === '';
     notice.textContent = message;
-    if (command) {
-      const code = document.createElement('code');
-      code.textContent = command;
-      notice.append(code);
-    }
+    notice.classList.toggle('storage-notice-action', Boolean(parts));
+    notice.append(...(parts || []));
   }
 
   function showStorageState(ready) {
     if (ready) {
       setStorageNotice('');
     } else {
-      setStorageNotice('Ce navigateur n’est pas encore autorisé à lire tes fichiers : YouTube les remplace. Sur l’ordinateur où tu utilises jb, lance : ',
-        'jb devices ' + storage.session.deviceId());
+      const command = function (text) {
+        const code = document.createElement('code');
+        code.textContent = text;
+        return code;
+      };
+      const link = document.createElement('a');
+      link.href = 'pair.php';
+      link.textContent = 'colle le code ici';
+      setStorageNotice('YouTube remplace tes fichiers : ce navigateur n’est pas encore autorisé à les lire. Sur l’ordinateur où tu utilises jb, lance ', [
+        command('bin/jb pair'), ', puis ouvre le lien affiché ou ', link, '. Autre moyen : ', command('bin/jb devices ' + storage.session.deviceId())
+      ]);
     }
     return ready;
   }

@@ -207,6 +207,12 @@ function delete_track_audio($user_id, $code)
 
 // --- Navigateurs et téléphones ---
 
+/** Clé du compte chiffrée pour un navigateur : RSA 3072 bits, toujours 384 octets, soit 512 caractères en base64. */
+function is_wrapped_audio_key($text)
+{
+    return (bool) preg_match('~^[A-Za-z0-9+/]{512}$~D', $text);
+}
+
 /** Enregistre la clé publique d’un navigateur et renvoie son id. L’utilisateur l’autorise ensuite avec « jb devices ». */
 function add_audio_device($user_id, $public_key)
 {

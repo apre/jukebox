@@ -3,8 +3,11 @@
 require_once __DIR__ . '/bootstrap.php';
 require_once __DIR__ . '/layout.php';
 
+// Seule page où revenir après la connexion : une adresse libre servirait à tromper l’utilisateur.
+$pairing = (isset($_REQUEST['next']) ? $_REQUEST['next'] : '') === 'pair';
+$next = $pairing ? 'pair.php' : 'index.php';
 if (current_user()) {
-    redirect('index.php');
+    redirect($next);
 }
 
 $error = null;
@@ -23,7 +26,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($remember) {
             remember_device($result['user_id']);
         }
-        redirect('index.php');
+        redirect($next);
     }
     http_response_code($result['status']);
 }
@@ -36,6 +39,7 @@ render_header('Connexion');
   <?php if ($error): ?><div class="flash flash-error" role="alert"><?= e($error) ?></div><?php endif; ?>
   <form class="stack-form" method="post" action="login.php">
     <?= csrf_field() ?>
+    <?php if ($pairing): ?><input type="hidden" name="next" value="pair"><?php endif; ?>
     <label>Adresse e-mail
       <input type="email" name="email" value="<?= e($email) ?>" maxlength="190" autocomplete="username" required autofocus>
     </label>

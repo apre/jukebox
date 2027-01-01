@@ -169,6 +169,16 @@ Téléphones du compte en attente d’autorisation :
 
 Réponse 204. 404 : téléphone inconnu ou déjà autorisé. 409 : secret différent de celui du compte.
 
+### Code d’autorisation
+
+Un navigateur peut aussi recevoir la clé du compte directement de l’outil, puis s’autoriser lui-même. Le code fait 48 caractères, en base64url sans `=` :
+
+```
+base64url( clé du compte ‖ 4 premiers octets de SHA-256( "jukebox-pair|" ‖ user_id ‖ "|" ‖ clé du compte ) )
+```
+
+L’outil l’affiche dans un lien, `{site}/pair.php#{code}`, et en QR code. Il est après le `#`, que les navigateurs n’envoient pas au site : ne jamais le mettre ailleurs dans l’adresse. Il ouvre tous les fichiers du compte et n’expire pas.
+
 ## Secret perdu : `reset`
 
 Supprime tous les fichiers du compte et oublie l’empreinte de son secret. Les titres redeviennent `pending`, les téléphones sont à autoriser de nouveau. Réponse 204. L’outil doit demander une confirmation.
@@ -229,6 +239,7 @@ Les octets sont en hexadécimal.
 | Résultat attendu | Valeur |
 | --- | --- |
 | Empreinte du secret | `469f165bd33d96f1b8b1011f5da300a403103c7a74a5c2385110474f8ba32866` |
+| Code d’autorisation | `bqayrQDXGJyDu8kVCh_PKQOKNiZ3HH0ofiLS0B3_UwYFZ16z` |
 | Clé du compte | `6ea6b2ad00d7189c83bbc9150a1fcf29038a3626771c7d287e22d2d01dff5306` |
 | Fichier complet | `4a425831202122232425262728292a2be49bf98268e72f8feb734573506303e8fc1330c4bdec662a24ed` |
 
@@ -246,6 +257,7 @@ Les octets sont en hexadécimal.
 | `cd [playlist]` | `tracks` avec `all=1` ; aucun appel pour revenir à la racine |
 | `rm <titre>...` | `tracks` avec `all=1`, puis `delete` pour chaque fichier |
 | `upload <titre> <fichier> [--replace]` | `tracks` avec `all=1`, `account`, puis `upload` |
+| `pair` | `account` seulement : la clé ne passe pas par l’API. Voir [Code d’autorisation](#code-dautorisation) |
 | `devices` | `devices` |
 | `devices <id>` | `devices`, `account`, puis `device` |
 | `reset [--yes]` | `reset` |
@@ -276,6 +288,7 @@ Un *titre* est un élément de la réponse de `tracks`, avec en plus `url` : son
 | `cd` | `{"id", "name"}` ; `id` vaut `null` à la racine |
 | `upload` | Le titre, dans son nouvel état |
 | `rm` | Liste des titres dont le fichier est supprimé, dans leur nouvel état |
+| `pair` | `{"url", "code"}` |
 | `devices` | Réponse de `devices` |
 | `devices <id>` | Le téléphone autorisé |
 | `reset` | `{"reset": true}` |
