@@ -152,6 +152,71 @@ function is_user_disabled($user_id)
     return db_query('SELECT 1 FROM disabled_users WHERE fk_user = ?', [$user_id])->fetchColumn() !== false;
 }
 
+const REMEMBER_COOKIE = 'jukebox_remember';
+const REMEMBER_LIFETIME = 90 * 86400; // secondes, à partir de la dernière reconnexion
+
+function set_remember_cookie($token, $expires)
+{
+    setcookie(REMEMBER_COOKIE, $token, [
+        'expires' => $expires,
+        'path' => '/',
+        'secure' => session_get_cookie_params()['secure'],
+        'httponly' => true,
+        'samesite' => 'Lax',
+    ]);
+}
+
+/** Empreinte du jeton envoyé par cet appareil, ou ''. La base ne contient que l’empreinte. */
+function remember_token_hash()
+{
+    $token = isset($_COOKIE[REMEMBER_COOKIE]) ? $_COOKIE[REMEMBER_COOKIE] : '';
+    return is_string($token) && $token !== '' ? hash('sha256', $token) : '';
+}
+
+/** « Rester connecté » : reconnaît cet appareil après la fin de la session. */
+function remember_device($user_id)
+{
+    $token = bin2hex(random_bytes(32));
+    $expires = time() + REMEMBER_LIFETIME;
+    db_query('DELETE FROM remember_tokens WHERE expires_at <= ?', [time()]);
+    db_query('INSERT INTO remember_tokens (token_hash, fk_user, expires_at) VALUES (?, ?, ?)', [hash('sha256', $token), $user_id, $expires]);
+    set_remember_cookie($token, $expires);
+}
+
+function forget_device()
+{
+    $hash = remember_token_hash();
+    if ($hash !== '') {
+        db_query('DELETE FROM remember_tokens WHERE token_hash = ?', [$hash]);
+        set_remember_cookie('', time() - 42000);
+    }
+}
+
+/** Compte reconnu grâce au cookie « Rester connecté », ou 0. */
+function remembered_user_id()
+{
+    $hash = remember_token_hash();
+    return $hash === '' ? 0 : (int) db_query('SELECT fk_user FROM remember_tokens WHERE token_hash = ? AND expires_at > ?', [$hash, time()])->fetchColumn();
+}
+
+/** Rouvre une session pour un appareil reconnu, et prolonge sa durée. */
+function restore_remembered_session()
+{
+    if (remember_token_hash() === '') {
+        return;
+    }
+    $user_id = remembered_user_id();
+    if (!$user_id || is_user_disabled($user_id)) {
+        forget_device();
+        return;
+    }
+    $expires = time() + REMEMBER_LIFETIME;
+    db_query('UPDATE remember_tokens SET expires_at = ? WHERE token_hash = ?', [$expires, remember_token_hash()]);
+    set_remember_cookie($_COOKIE[REMEMBER_COOKIE], $expires);
+    session_regenerate_id(true);
+    $_SESSION['user_id'] = $user_id;
+}
+
 function current_user()
 {
     static $loaded = false;
@@ -162,6 +227,9 @@ function current_user()
     }
     $loaded = true;
 
+    if (empty($_SESSION['user_id'])) {
+        restore_remembered_session();
+    }
     if (empty($_SESSION['user_id']) || !is_numeric($_SESSION['user_id'])) {
         return null;
     }

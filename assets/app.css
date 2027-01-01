@@ -1225,6 +1225,10 @@ input[readonly] {
   margin-top: 1.5rem;
 }
 
+.stack-form .checkbox-label {
+  display: inline-flex;
+}
+
 .auth-switch {
   margin: 1.25rem 0 0;
   color: var(--muted);

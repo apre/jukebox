@@ -36,6 +36,10 @@ Jukebox s’installe depuis le navigateur, sans store. Il s’ouvre alors en ple
 
 L’installation complète demande HTTPS. Sans connexion, l’application affiche une page d’attente : la musique vient de YouTube, rien n’est lisible hors ligne.
 
+## Rester connecté
+
+Coche « Rester connecté sur cet appareil » à la connexion, surtout dans l’application installée : sinon, il faut se reconnecter une fois la session terminée. L’appareil est reconnu pendant 90 jours, prolongés à chaque reconnexion automatique. « Déconnexion » l’oublie, et changer de mot de passe oublie tous les autres. Ne coche pas cette case sur un ordinateur partagé.
+
 ## Lecture en tâche de fond
 
 Une page web ne peut pas garantir la continuation du son lorsque le navigateur passe en tâche de fond ou est fermé. Le système mobile peut suspendre ou terminer l’onglet, et le lecteur YouTube intégré peut interrompre la lecture. Chrome et Firefox peuvent continuer l’audio dans certains cas, mais ce comportement ne peut pas être forcé par le site.
