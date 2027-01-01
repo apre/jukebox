@@ -152,18 +152,6 @@ function is_sqlite()
     return db()->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite';
 }
 
-function in_transaction($callback)
-{
-    db()->beginTransaction();
-    try {
-        $callback();
-        db()->commit();
-    } catch (Throwable $exception) {
-        db()->rollBack();
-        throw $exception;
-    }
-}
-
 /** Un compte se désigne par son id ou son adresse e-mail. */
 function find_user($reference)
 {
@@ -173,26 +161,6 @@ function find_user($reference)
         throw new AdminError('Compte introuvable : ' . $reference);
     }
     return $users[0];
-}
-
-function fetch_playlists($where = '1 = 1', $params = [])
-{
-    $playlists = db_query(
-        'SELECT s.id, s.nom AS name, s.hash, s.`public`, s.created_at, s.fk_user AS user_id, u.email AS user_email, u.display_name AS user_name,
-            (SELECT COUNT(*) FROM playlist p WHERE p.fk_session = s.id) AS tracks,
-            (SELECT COALESCE(SUM(p.duree), 0) FROM playlist p WHERE p.fk_session = s.id) AS seconds
-        FROM sessions s LEFT JOIN users u ON u.id = s.fk_user
-        WHERE ' . $where . ' ORDER BY s.id',
-        $params
-    )->fetchAll();
-    foreach ($playlists as &$playlist) {
-        foreach (['id', 'tracks', 'seconds'] as $key) {
-            $playlist[$key] = (int) $playlist[$key];
-        }
-        $playlist['user_id'] = $playlist['user_id'] === null ? null : (int) $playlist['user_id'];
-        $playlist['public'] = (bool) $playlist['public'];
-    }
-    return $playlists;
 }
 
 /** Une playlist se désigne par son id ou par le code de son lien de partage. */
@@ -409,7 +377,7 @@ function cmd_playlist($args, $options)
 function set_visibility($reference, $public)
 {
     $playlist = get_playlist($reference);
-    db_query('UPDATE sessions SET `public` = ? WHERE id = ?', [$public, $playlist['id']]);
+    set_playlist_public($playlist['id'], $public);
     say('« ' . $playlist['name'] . ' » est ' . ($public ? 'publique.' : 'privée.'));
 }
 
@@ -428,7 +396,7 @@ function cmd_playlist_transfer($args, $options)
     $playlist = get_playlist($args[0]);
     $user = find_user($args[1]);
     confirm(sprintf('Transférer « %s » de %s à %s ?', $playlist['name'], $playlist['user_email'] === null ? '(aucun)' : $playlist['user_email'], $user['email']), $options);
-    db_query('UPDATE sessions SET fk_user = ? WHERE id = ?', [$user['id'], $playlist['id']]);
+    transfer_playlist($playlist['id'], $user['id']);
     say('« ' . $playlist['name'] . ' » appartient à ' . $user['email'] . '.');
 }
 
@@ -436,10 +404,7 @@ function cmd_playlist_delete($args, $options)
 {
     $playlist = get_playlist($args[0]);
     confirm(sprintf('Supprimer définitivement « %s » et ses %d piste(s) ?', $playlist['name'], $playlist['tracks']), $options);
-    in_transaction(function () use ($playlist) {
-        db_query('DELETE FROM playlist WHERE fk_session = ?', [$playlist['id']]);
-        db_query('DELETE FROM sessions WHERE id = ?', [$playlist['id']]);
-    });
+    delete_playlist($playlist['id']);
     say('« ' . $playlist['name'] . ' » est supprimée.');
 }
 
@@ -575,28 +540,7 @@ function cmd_stats($args, $options)
 
 function cmd_logins($args, $options)
 {
-    $emails = [];
-    foreach (db_query('SELECT email FROM users')->fetchAll(PDO::FETCH_COLUMN) as $email) {
-        $emails[hash('sha256', strtolower($email))] = $email;
-    }
-    $rows = db_query(
-        'SELECT ip, email_hash, COUNT(*) AS failures, MAX(attempted_at) AS last_at FROM login_attempts WHERE attempted_at > ? GROUP BY ip, email_hash ORDER BY last_at DESC',
-        [time() - LOGIN_WINDOW]
-    )->fetchAll();
-    $per_ip = [];
-    foreach ($rows as $row) {
-        $per_ip[$row['ip']] = (isset($per_ip[$row['ip']]) ? $per_ip[$row['ip']] : 0) + (int) $row['failures'];
-    }
-    $logins = [];
-    foreach ($rows as $row) {
-        $logins[] = [
-            'ip' => $row['ip'],
-            'email' => isset($emails[$row['email_hash']]) ? $emails[$row['email_hash']] : null,
-            'failures' => (int) $row['failures'],
-            'last_at' => gmdate('Y-m-d H:i:s', (int) $row['last_at']),
-            'blocked' => (int) $row['failures'] >= LOGIN_MAX_PER_ACCOUNT || $per_ip[$row['ip']] >= LOGIN_MAX_PER_IP,
-        ];
-    }
+    $logins = recent_logins();
     if (isset($options['json'])) {
         print_json($logins);
         return;
@@ -612,23 +556,15 @@ function cmd_logins_clear($args, $options)
 {
     if (!$args) {
         confirm('Lever tous les blocages de connexion ?', $options);
-        $deleted = db_query('DELETE FROM login_attempts')->rowCount();
-    } elseif (strpos($args[0], '@') !== false) {
-        $deleted = db_query('DELETE FROM login_attempts WHERE email_hash = ?', [hash('sha256', strtolower(trim($args[0])))])->rowCount();
-    } else {
-        $ip = client_ip_key($args[0]);
-        if ($ip === '') {
-            throw new AdminError('Ni une adresse e-mail ni une IP : ' . $args[0]);
-        }
-        $deleted = db_query('DELETE FROM login_attempts WHERE ip = ?', [$ip])->rowCount();
     }
+    $deleted = clear_logins($args ? $args[0] : null);
     say('Échecs de connexion effacés : ' . $deleted);
 }
 
 function set_offline_audio($reference, $allowed)
 {
     $user = find_user($reference);
-    db_query('UPDATE users SET offline_audio = ? WHERE id = ?', [$allowed, $user['id']]);
+    set_user_offline_audio($user['id'], $allowed);
     say($user['email'] . ($allowed ? ' peut envoyer ses fichiers audio.' : ' ne peut plus envoyer de fichiers audio.'));
     if ($allowed && !is_audio_enabled()) {
         say('Il reste à ouvrir la fonction sur le site : OFFLINE_AUDIO dans config.php.');
@@ -774,6 +710,7 @@ function main($words)
 require_once __DIR__ . '/../connect_inc.php';
 require_once __DIR__ . '/../app.php';
 require_once __DIR__ . '/../audio_files.php';
+require_once __DIR__ . '/../administration.php';
 session_destroy();
 
 try {

@@ -168,7 +168,7 @@ Elle est fermée par défaut, pour le site et pour chaque compte.
 
 1. Dans `config.php`, mets `OFFLINE_AUDIO` à `'1'` et, si besoin, `AUDIO_QUOTA_MB`.
 2. Règle PHP pour accepter 52 Mo par envoi : `post_max_size`, et `LimitRequestBody` ou l’équivalent du serveur web. `make run` le fait déjà.
-3. Autorise chaque compte : `bin/admin audio:allow alice@example.com`. `audio:deny` retire ce droit et garde les fichiers.
+3. Autorise chaque compte : bouton « Autoriser l’audio » de la console web, ou `bin/admin audio:allow alice@example.com`. « Interdire l’audio » ou `audio:deny` retire ce droit et garde les fichiers.
 
 ## Utiliser l’outil
 

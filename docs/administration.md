@@ -9,7 +9,11 @@ Définis `ADMIN_EMAIL`, `ADMIN_PASSWORD` (12 caractères au moins) et, si tu veu
 
 ## Console web
 
-`admin.php`, lien « Admin » de l’en-tête, est réservée aux administrateurs. Elle permet de créer un compte, le désactiver, remplacer son mot de passe, changer son rôle, le supprimer, et de fermer les inscriptions : les comptes sont alors créés uniquement par l’administration. Personne ne peut y modifier son propre compte, il reste donc toujours un administrateur.
+`admin.php`, lien « Admin » de l’en-tête, est réservée aux administrateurs. Elle permet de créer un compte, le désactiver, remplacer son mot de passe, changer son rôle, lui ouvrir ou fermer l’audio hors connexion, le supprimer, et de fermer les inscriptions : les comptes sont alors créés uniquement par l’administration. Personne ne peut y modifier son propre compte, sauf le droit à l’audio : il reste donc toujours un administrateur.
+
+« Gérer les playlists » (`admin_playlists.php`) montre les playlists de tous les comptes, privées comprises, et leurs pistes. On peut y rendre une playlist publique ou privée, la donner à un autre compte ou la supprimer.
+
+« Échecs de connexion » montre les échecs des 15 dernières minutes et les blocages en cours. On peut débloquer un compte, une IP, ou tout à la fois.
 
 Elle montre aussi la place prise par les fichiers audio, au total et pour chaque compte ; le filtre « Stockage audio » range les comptes du plus gros au plus petit. En ligne de commande : `bin/admin stats` et `bin/admin users`.
 

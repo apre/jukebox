@@ -135,6 +135,12 @@ function set_user_disabled($user_id, $disabled)
     }
 }
 
+/** Droit d’envoyer et d’écouter ses fichiers audio. Le retirer conserve les fichiers déjà envoyés. */
+function set_user_offline_audio($user_id, $allowed)
+{
+    db_query('UPDATE users SET offline_audio = ? WHERE id = ?', [$allowed ? 1 : 0, $user_id]);
+}
+
 /** Supprime un compte, ses playlists et leurs pistes. */
 function delete_user($user)
 {
