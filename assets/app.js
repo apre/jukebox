@@ -22,6 +22,8 @@
     loading: null, // AbortController du chargement en cours
     playWhenLoaded: false
   };
+  let autoplay = document.documentElement.dataset.autoplay !== 'off';
+  let startsYouTube = false; // ouverture de la page : YouTube démarre de lui-même
   let clearTrackSearch = function () {};
   let refreshTitleScrollers = function () {};
   let searchYoutubeFor = function () {};
@@ -523,7 +525,8 @@
     player = new window.YT.Player('youtube-player', {
       videoId: initial.videoId,
       playerVars: {
-        autoplay: 0,
+        autoplay: startsYouTube ? 1 : 0,
+        playsinline: 1,
         rel: 0,
         origin: window.location.origin
       },
@@ -548,8 +551,14 @@
             return;
           }
           updateMediaPlaybackState(event.data);
-          if (event.data === window.YT.PlayerState.PLAYING) {
+          const current = tracks[currentIndex];
+          if (event.data === window.YT.PlayerState.PLAYING && current) {
+            setNowPlaying('Lecture : ' + current.title);
             prepareNext();
+          } else if (event.data === window.YT.PlayerState.PAUSED) {
+            setNowPlaying('Lecture en pause.');
+          } else if (event.data === window.YT.PlayerState.CUED) {
+            setNowPlaying('Appuie sur Lecture / pause pour commencer.');
           }
           if (event.data === window.YT.PlayerState.ENDED) {
             playNext();
@@ -659,6 +668,11 @@
     }
   }
 
+  function setAutoplay(enabled) {
+    autoplay = Boolean(enabled);
+    document.documentElement.dataset.autoplay = autoplay ? 'on' : 'off';
+  }
+
   /** Commandes du lecteur pour assets/terminal.js. */
   function exposePlayer() {
     window.JukeboxPlayer = {
@@ -666,6 +680,8 @@
       index: function () { return currentIndex; },
       mode: function () { return mode; },
       setMode: setMode,
+      autoplay: function () { return autoplay; },
+      setAutoplay: setAutoplay,
       play: function (index) { playIndex(index, true); },
       toggle: togglePlayback,
       next: playNext,
@@ -1770,7 +1786,10 @@
     }
     if (tracks.length && !canUseStorage(tracks[currentIndex])) {
       source = 'youtube';
+      startsYouTube = autoplay;
       loadYouTube();
+    } else if (tracks.length && autoplay) {
+      playIndex(currentIndex, true); // fichier de l’utilisateur
     }
     if (config.isOwner) {
       initYoutubeDiscovery();

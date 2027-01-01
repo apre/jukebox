@@ -47,6 +47,11 @@ render_header('Réglages', $user);
         </select>
       </label>
     <?php endforeach; ?>
+    <input type="hidden" name="autoplay" value="off">
+    <label class="checkbox-label setting-checkbox">
+      <input type="checkbox" name="autoplay" value="on"<?= $settings['autoplay'] === 'on' ? ' checked' : '' ?>>
+      <span>Lecture automatique à l’ouverture d’une playlist</span>
+    </label>
     <?php if (is_audio_allowed($user)): ?>
       <div>
         <?php // Une case décochée n’est pas envoyée : ce champ porte alors la réponse. ?>

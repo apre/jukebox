@@ -1368,6 +1368,10 @@ input[readonly] {
   flex: none;
 }
 
+#settings-form {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .auth-switch {
   margin: 1.25rem 0 0;
   color: var(--muted);

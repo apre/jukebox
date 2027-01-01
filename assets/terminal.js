@@ -36,6 +36,13 @@
     root.classList.toggle('ascii', ASCII_THEMES.includes(name));
   }
 
+  function applyAutoplay(enabled) {
+    root.dataset.autoplay = enabled ? 'on' : 'off';
+    if (player()) {
+      player().setAutoplay(enabled);
+    }
+  }
+
   // --- Affichage de la console ---
 
   function print(text, kind) {
@@ -147,7 +154,12 @@
 
   function complete() {
     const words = input.value.trimStart().split(/\s+/);
-    const pool = words.length === 1 ? Object.keys(COMMANDS) : (words[0] === 'theme' && words.length === 2 ? THEMES : []);
+    let pool = words.length === 1 ? Object.keys(COMMANDS) : [];
+    if (words.length === 2 && words[0] === 'theme') {
+      pool = THEMES;
+    } else if (words.length === 2 && words[0] === 'auto') {
+      pool = ['on', 'off'];
+    }
     const last = words[words.length - 1];
     const matches = pool.filter(function (word) { return word.startsWith(last); });
     if (matches.length === 1) {
@@ -204,15 +216,15 @@
     form.requestSubmit();
   }
 
-  async function saveTheme(name) {
+  async function saveSetting(name, value) {
     const response = await fetch('tr_settings.php', {
       method: 'POST',
       credentials: 'same-origin',
       headers: { Accept: 'application/json' },
-      body: new URLSearchParams({ action: 'preferences', theme: name, csrf: csrf() })
+      body: new URLSearchParams({ action: 'preferences', csrf: csrf(), [name]: value })
     });
     if (!response.ok) {
-      throw new Error('Le thème n’a pas pu être enregistré.');
+      throw new Error('Le réglage n’a pas pu être enregistré.');
     }
   }
 
@@ -283,6 +295,25 @@
     prev: ['', 'piste précédente', function () { needPlayer().previous(); }],
     random: ['', 'lecture aléatoire', function () { needPlayer().setMode('random'); print('Mode aléatoire.'); }],
     order: ['', 'lecture dans l’ordre', function () { needPlayer().setMode('sequential'); print('Dans l’ordre.'); }],
+    auto: ['[on|off]', 'lecture automatique à l’ouverture', async function (value) {
+      if (value !== '' && value !== 'on' && value !== 'off') {
+        throw new Error('Usage : auto [on|off]');
+      }
+      const previous = root.dataset.autoplay !== 'off';
+      const enabled = value === '' ? !previous : value === 'on';
+      applyAutoplay(enabled);
+      if (!isLoggedIn()) {
+        print('Lecture automatique ' + (enabled ? 'activée' : 'désactivée') + ', jusqu’au prochain chargement. Connecte-toi pour la garder.');
+        return;
+      }
+      try {
+        await saveSetting('autoplay', enabled ? 'on' : 'off');
+      } catch (error) {
+        applyAutoplay(previous);
+        throw error;
+      }
+      print('Lecture automatique ' + (enabled ? 'activée' : 'désactivée') + ' pour les prochaines ouvertures.');
+    }],
     add: ['<url>', 'ajoute une vidéo YouTube à ta playlist', function (url) {
       if (url === '') {
         throw new Error('Usage : add <url YouTube>');
@@ -320,7 +351,7 @@
         return;
       }
       try {
-        await saveTheme(name);
+        await saveSetting('theme', name);
       } catch (error) {
         applyTheme(previous);
         throw error;

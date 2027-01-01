@@ -284,6 +284,7 @@ function user_setting_choices()
     return [
         'theme' => array_keys(THEMES),
         'play_mode' => ['sequential', 'random'],
+        'autoplay' => ['on', 'off'],
         'shortcuts' => ['on', 'off'],
         'crt' => ['on', 'off'],
         'audio_source' => ['storage', 'youtube'],

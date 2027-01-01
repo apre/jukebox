@@ -77,9 +77,23 @@ function migrate_database(PDO $pdo, $directory = null)
         : migrate_mysql($pdo, $directory);
 }
 
+function mysql_column_exists(PDO $pdo, $table, $column)
+{
+    $stmt = $pdo->prepare('SELECT 1 FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = ? AND column_name = ?');
+    $stmt->execute([$table, $column]);
+    return $stmt->fetchColumn() !== false;
+}
+
 function apply_migration(PDO $pdo, $name, $path)
 {
+    $driver = migration_driver($pdo);
     foreach (sql_statements(file_get_contents($path)) as $statement) {
+        if ($driver === 'mysql' && preg_match('/^ALTER\s+TABLE\s+`?([a-z0-9_]+)`?\s+ADD\s+COLUMN\s+IF\s+NOT\s+EXISTS\s+`?([a-z0-9_]+)`?\s+(.+)$/is', $statement, $matches)) {
+            if (mysql_column_exists($pdo, $matches[1], $matches[2])) {
+                continue;
+            }
+            $statement = 'ALTER TABLE `' . $matches[1] . '` ADD COLUMN `' . $matches[2] . '` ' . $matches[3];
+        }
         $pdo->exec($statement);
     }
     $pdo->prepare('INSERT INTO schema_migrations (name, applied_at) VALUES (?, ?)')->execute([$name, gmdate('Y-m-d H:i:s')]);
