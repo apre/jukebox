@@ -57,7 +57,7 @@ Si le port 8000 est pris : `make run PORT=8080`.
 - Le lien passe par [sslip.io](https://sslip.io), un DNS public qui traduit `192.168.1.2.sslip.io` en `192.168.1.2`, car YouTube refuse la lecture depuis une adresse IP. Les pages, elles, ne sortent pas du réseau.
 - Si le lien ne s'ouvre pas, ta box bloque peut-être ce type de nom : essaie `make run LAN_HOST=mon-pc.local`, avec le nom de ton ordinateur. Vérifie aussi son pare-feu.
 
-Ce lien est en HTTP : il montre le site, mais ne permet pas d'installer l'application, qui demande HTTPS ou `localhost`. Pour l'essayer sur Android, branche le téléphone en USB avec le débogage activé, lance `adb reverse tcp:8000 tcp:8000`, puis ouvre <http://localhost:8000> dans Chrome.
+Ce lien est en HTTP : il montre le site, mais ne permet pas d'installer l'application. Pour l'essayer, voir [Installer l'application](application.md#essayer-en-local).
 
 ### Avec MariaDB (facultatif)
 

@@ -29,12 +29,7 @@ La console est ouverte d’office dans les thèmes terminal. `help` liste ses co
 
 ## Installer l’application
 
-Jukebox s’installe depuis le navigateur, sans store. Il s’ouvre alors en plein écran, depuis sa propre icône. « Réglages » rappelle la marche à suivre et affiche un bouton « Installer Jukebox » quand le navigateur le permet.
-
-- **Android** : menu ⋮ de Chrome, puis « Installer l’application ».
-- **iPhone, iPad** : bouton Partager de Safari, puis « Sur l’écran d’accueil ».
-
-L’installation complète demande HTTPS. Sans connexion, l’application affiche une page d’attente : la musique vient de YouTube, rien n’est lisible hors ligne.
+Jukebox s’installe sur un téléphone ou un ordinateur, depuis le navigateur : voir [Installer l’application](application.md).
 
 ## Rester connecté
 
