@@ -29,7 +29,7 @@ bin/admin migrate:status   # ce qui est appliqué, ce qui reste (code de sortie 
 bin/admin migrate          # applique ce qui reste ; en local : make migrate ou just migrate
 ```
 
-**Vérifie la base visée avec `bin/admin stats`.** Si `config.php` existe, `bin/admin` le lit et ignore `.env`, alors que `make run` donne la priorité à `.env`. Avec les deux fichiers en local, ils peuvent viser deux bases différentes.
+**Vérifie la base visée avec `bin/admin stats`.** `bin/admin` lit les mêmes réglages que le site, dans `config.php`. Seule une variable d’environnement `DB_*`, définie pour l’un et pas pour l’autre, peut les faire viser deux bases différentes.
 
 ## En cas d’échec
 

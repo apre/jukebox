@@ -1,6 +1,6 @@
 <?php
 
-// Administration en ligne de commande. Lance bin/admin, qui charge aussi .env.
+// Administration en ligne de commande. Lance bin/admin, qui choisit la version de PHP.
 
 if (PHP_SAPI !== 'cli') {
     http_response_code(404);

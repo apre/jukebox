@@ -11,7 +11,7 @@ Application PHP (SQLite ou MariaDB) pour créer des playlists de vidéos YouTube
 ## Démarrer
 
 ```bash
-make setup   # outils, dépendances et .env
+make setup   # outils, dépendances et config.php
 make run     # http://localhost:8000, et un QR code pour le téléphone
 make test    # tests sur SQLite ; make test-mysql pour MariaDB
 ```

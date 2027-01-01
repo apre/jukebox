@@ -4,29 +4,33 @@ DB_IMAGE     := mariadb:11.4
 TEST_DB      := jukebox-mariadb-test
 export TEST_DB_PORT ?= 3308
 PORT         ?= 8000
-ENV          := dotenvx run --strict --
+# Réglage lu comme le fait l'application : environnement, puis config.php, puis valeur par défaut.
+config        = $$(php -r 'require "connect_inc.php"; echo config_value($$argv[1], $$argv[2] ?? "");' $(1))
 
 .PHONY: help setup run migrate db-up db-down db-shell test lint test-unit test-integration test-mysql test-db test-db-down
 
 help: ## Affiche cette aide
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | sed -E 's/:.*## /\t/' | expand -t 20
 
-setup: ## Installe les outils (asdf) et crée .env
+setup: ## Installe les outils (asdf) et crée config.php
 	./bin/setup
 
 run: ## Lance l'application, avec un QR code pour le téléphone (LAN=0 : en local seulement)
-	@PORT=$(PORT) $(ENV) ./bin/serve
+	@PORT=$(PORT) ./bin/serve
 
 migrate: ## Met à jour le schéma de la base (automatique avec SQLite)
 	./bin/admin migrate
 
 db-up: ## Démarre MariaDB, si DB_DRIVER=mysql (puis : make migrate)
-	@docker start $(DB_CONTAINER) >/dev/null 2>&1 || $(ENV) sh -c 'docker run -d --name $(DB_CONTAINER) \
-	  -p 127.0.0.1:$$DB_PORT:3306 \
-	  -e MARIADB_RANDOM_ROOT_PASSWORD=1 \
-	  -e MARIADB_DATABASE="$$DB_NAME" -e MARIADB_USER="$$DB_USER" -e MARIADB_PASSWORD="$$DB_PASS" \
-	  -v $(DB_VOLUME):/var/lib/mysql \
-	  $(DB_IMAGE) >/dev/null'
+	@docker start $(DB_CONTAINER) >/dev/null 2>&1 || { \
+	  user="$(call config,DB_USER)"; pass="$(call config,DB_PASS)"; \
+	  [ -n "$$user" ] && [ -n "$$pass" ] || { echo "Renseigne DB_USER et DB_PASS dans config.php." >&2; exit 1; }; \
+	  docker run -d --name $(DB_CONTAINER) \
+	    -p "127.0.0.1:$(call config,DB_PORT 3306):3306" \
+	    -e MARIADB_RANDOM_ROOT_PASSWORD=1 \
+	    -e MARIADB_DATABASE="$(call config,DB_NAME jukebox)" -e MARIADB_USER="$$user" -e MARIADB_PASSWORD="$$pass" \
+	    -v $(DB_VOLUME):/var/lib/mysql \
+	    $(DB_IMAGE) >/dev/null; }
 	@for i in $$(seq 60); do \
 	  docker exec $(DB_CONTAINER) healthcheck.sh --connect --innodb_initialized >/dev/null 2>&1 && echo "MariaDB prête." && exit 0; \
 	  sleep 1; \
