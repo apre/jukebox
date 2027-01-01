@@ -87,6 +87,23 @@ render_header($playlist ? $playlist['nom'] : ($user ? 'Tes playlists' : 'Playlis
       </form>
     </section>
 
+    <section class="youtube-discovery" aria-labelledby="spotify-import-title">
+      <h2 id="spotify-import-title">Importer une playlist Spotify</h2>
+      <form id="spotify-import-form" class="add-track-form" method="post" action="spotify_import.php">
+        <?= csrf_field() ?>
+        <input type="hidden" name="session" value="<?= e($hash) ?>">
+        <label class="sr-only" for="spotify-url">Lien de la playlist Spotify</label>
+        <input id="spotify-url" type="text" name="url" placeholder="https://open.spotify.com/playlist/…" autocomplete="off" required>
+        <button id="spotify-import-submit" class="button button-small" type="submit">Importer</button>
+      </form>
+      <p id="spotify-import-status" class="muted" aria-live="polite"></p>
+      <div id="spotify-import-missing" class="spotify-import-missing" hidden>
+        <p>Titres introuvables sur YouTube :</p>
+        <ul></ul>
+      </div>
+      <a id="spotify-import-reload" class="button button-small" href="index.php?session=<?= e(rawurlencode($hash)) ?>" hidden>Afficher la playlist à jour</a>
+    </section>
+
     <section class="youtube-discovery" aria-labelledby="youtube-discovery-title">
       <h2 id="youtube-discovery-title">Rechercher sur YouTube</h2>
       <form id="youtube-search-form" class="add-track-form youtube-search-form" method="post" action="youtube_search.php">

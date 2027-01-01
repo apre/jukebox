@@ -14,7 +14,7 @@ help: ## Affiche cette aide
 setup: ## Installe les outils (asdf) et crée .env
 	./bin/setup
 
-run: ## Lance l'application sur http://127.0.0.1:8000
+run: ## Lance l'application sur http://localhost:8000
 	$(ENV) php -S 127.0.0.1:$(PORT) -t . bin/router.php
 
 migrate: ## Met à jour le schéma de la base (automatique avec SQLite)

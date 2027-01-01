@@ -11,6 +11,7 @@ Application PHP (SQLite ou MariaDB) pour créer des playlists de vidéos YouTube
 - Passage à la vidéo suivante piloté par l’API YouTube IFrame, sans rechargement de page.
 - Métadonnées et commandes Media Session en meilleur effort sur les navigateurs compatibles.
 - Recherche YouTube en texte brut avec cartes de résultats, lecture directe et ajout à la playlist.
+- Import d’une playlist Spotify publique : chaque titre est retrouvé sur YouTube.
 - Réorganisation par glisser-déposer ou avec les boutons Monter/Descendre, enregistrée en base avec restauration en cas d’échec.
 - Recherche instantanée des pistes avec suggestions, filtrage insensible aux accents et navigation clavier.
 - Titres visibles limités à 40 caractères, avec titre complet dans l’info-bulle et le lecteur.
@@ -35,7 +36,7 @@ Application PHP (SQLite ou MariaDB) pour créer des playlists de vidéos YouTube
 
 ```bash
 make setup   # outils, dépendances et .env
-make run     # http://127.0.0.1:8000
+make run     # http://localhost:8000
 make test
 ```
 
@@ -139,6 +140,7 @@ Tant que les clés étrangères ne sont pas ajoutées, l’application supprime 
 - Le bouton « Ajouter », placé après les modes de lecture, affiche ou masque les formulaires d’ajout par URL et de recherche YouTube. Pour une playlist publique, « Partager » copie son lien. Les actions de visibilité et de suppression se trouvent dans la même barre sous le lecteur. Masquer la recherche arrête aussi la lecture directe.
 - Le propriétaire ajoute une URL YouTube classique, courte, `shorts`, `live` ou `embed`.
 - Pour découvrir un titre, le propriétaire saisit du texte dans « Rechercher sur YouTube » puis valide avec Entrée ou le bouton. Chaque carte propose « Lire » pour une lecture directe sans modifier la playlist, ou « Ajouter » pour l’ajouter en haut de la playlist. Pour en ajouter plusieurs d’un coup, coche leurs vignettes (ou « Tout cocher ») puis « Ajouter la sélection ». Le bouton « Fermer » arrête la lecture directe.
+- Pour importer une playlist Spotify publique, le propriétaire colle son lien dans « Importer une playlist Spotify », dans le même panneau, et garde la page ouverte jusqu’à la fin. Voir [Import Spotify](#import-spotify).
 - Le mode de lecture choisi est mémorisé localement pour chaque playlist.
 - Pour rechercher, saisis un titre ou une partie du titre : la liste est filtrée et des suggestions apparaissent. Utilise les flèches et Entrée au clavier, ou clique une suggestion pour atteindre la piste.
 - Pour réorganiser, utilise la poignée `↕` ou les boutons `↑` et `↓`. Une recherche active est effacée avant le déplacement afin de toujours enregistrer la liste complète.
@@ -158,6 +160,15 @@ Tant que les clés étrangères ne sont pas ajoutées, l’application supprime 
 | `:` ou `?` | Ouvrir la console, avec l’aide pour `?` |
 
 La console est ouverte d’office dans les thèmes terminal. `help` liste ses commandes : `ls`, `cd trip-hop`, `play 3`, `yt morcheeba`, `mk Ma playlist`, `theme amber`… Tab complète, les flèches rappellent l’historique, Échap ferme. L’égaliseur du lecteur ASCII est décoratif : une page ne peut pas lire le son du lecteur YouTube.
+
+## Import Spotify
+
+L’import lit la playlist, cherche chaque titre sur YouTube Music et ajoute la vidéo la plus ressemblante (titre, artiste, durée) à la fin de la playlist. Aucun son n’est téléchargé. Il ne demande ni compte ni clé Spotify, et consomme environ une unité de quota YouTube pour 4 titres.
+
+- La playlist Spotify doit être publique. Spotify n’en montre que les 100 premiers titres ; les suivants ne sont pas importés.
+- Les titres introuvables sont listés à la fin. Une vidéo déjà présente n’est pas ajoutée une seconde fois : un import interrompu peut donc être relancé.
+- La correspondance est automatique : une autre version du morceau peut parfois être choisie.
+- Les pages lues (`open.spotify.com/embed` et la recherche de YouTube Music) ne sont pas des API officielles. Si l’une d’elles change, l’import peut cesser de fonctionner : le code à adapter est dans `spotify.php`.
 
 ## Lecture en tâche de fond
 

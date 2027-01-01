@@ -50,6 +50,7 @@ final class AccessTest extends IntegrationTestCase
             'ajouter une sélection' => ['play_tr.php', ['videos' => ['crblDrrcunQ', 'kDF_OSyIFTU']]],
             'supprimer une piste' => ['tr_del_playlist.php', ['id' => 'TRACK']],
             'chercher sur YouTube' => ['youtube_search.php', ['q' => 'morcheeba']],
+            'importer une playlist Spotify' => ['spotify_import.php', ['url' => 'spotify:playlist:37i9dQZF1DXcBWIGoYBM5M']],
             'réordonner' => ['tr_reorder.php', ['ids' => 'REVERSED']],
         ];
     }
