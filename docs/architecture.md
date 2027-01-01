@@ -2,7 +2,7 @@
 
 Le site, l’outil avec lequel chacun envoie ses fichiers audio, et ce qui circule entre eux.
 
-L’audio hors connexion se construit par étapes. **En place : les tables, `api.php` et l’outil `bin/jb`.** En pointillés dans les schémas, ce qui reste à faire : le bouton « Offline » et la lecture sur le téléphone.
+L’audio hors connexion se construit par étapes. **En place : l’envoi avec `bin/jb`, et la lecture en ligne dans le navigateur.** Reste à faire : le bouton « Offline » et la copie des fichiers sur le téléphone.
 
 ## Vue d’ensemble
 
@@ -30,7 +30,8 @@ flowchart LR
     api --> fichiers
     tel -->|pages, playlists| pages
     pages --> base
-    tel -.->|"demande un titre,<br/>copie le fichier chiffré"| pages
+    tel -->|"audio.php, tr_offline.php<br/>fichier et clé chiffrés"| pages
+    pages --> fichiers
 ```
 
 - **Chacun fournit ses propres fichiers, depuis son ordinateur.** Le site ne télécharge rien.
@@ -83,15 +84,45 @@ flowchart LR
     cle -->|AES-GCM| fichier["Fichier chiffré<br/>sur le site"]
     publique["Clé publique du téléphone<br/>RSA-OAEP 3072"] --> enveloppe["Clé du compte,<br/>chiffrée pour le téléphone"]
     cle --> enveloppe
-    enveloppe -.->|clé privée du téléphone| lecture["Lecture sur le téléphone"]
-    fichier -.-> lecture
+    enveloppe -->|clé privée du téléphone| lecture["Lecture dans le navigateur"]
+    fichier --> lecture
 ```
 
 - Le mot de passe n’intervient pas : le changer ne touche à aucun fichier, mais déconnecte `bin/jb`.
+- « Téléphone » désigne ici tout navigateur, aussi celui d’un ordinateur.
 - Un nouveau téléphone est autorisé depuis l’ordinateur, avec `jb devices`.
 - Chaque fichier est lié à son titre : abîmé ou échangé avec un autre, il est refusé.
 
 Ce que cela ne protège pas : qui contrôle le site pendant qu’il tourne peut modifier le JavaScript envoyé au téléphone, ou proposer un faux téléphone à autoriser.
+
+## Lecture dans le navigateur
+
+```mermaid
+sequenceDiagram
+    actor U as Propriétaire
+    participant N as Navigateur
+    participant S as Site
+    participant O as bin/jb
+
+    N->>S: tr_offline.php : clé publique
+    S-->>N: id, en attente
+    N-->>U: « jb devices <id> »
+    U->>O: jb devices <id>
+    O->>S: clé du compte, chiffrée pour ce navigateur
+    N->>S: tr_offline.php : ma clé ?
+    S-->>N: clé du compte chiffrée
+    N->>S: audio.php?id=…
+    S-->>N: fichier chiffré
+    Note over N: déchiffre en mémoire, puis lit
+```
+
+- Un titre qui a un fichier est lu depuis ce fichier, sans ouvrir YouTube. La case « Lire mes fichiers audio plutôt que YouTube » des réglages, cochée par défaut, permet de revenir à YouTube.
+- **YouTube prend le relais** tant que le navigateur n’est pas autorisé, ou si un fichier ne peut pas être lu. Un message dit pourquoi.
+- Le navigateur s’enregistre en ouvrant une playlist qui a au moins un fichier. Jamais autorisé, il est oublié après 30 jours.
+- Il garde sa clé privée, non extractible, dans IndexedDB, à part pour chaque compte. La clé du compte et les fichiers ne sont pas gardés : après une déconnexion, plus rien n’est lisible. Le service worker ne les met pas en cache.
+- Après `jb reset`, chaque navigateur est à autoriser de nouveau, avec le même id.
+- **HTTPS obligatoire**, sauf sur `localhost` : sans lui, le navigateur n’a pas WebCrypto. L’adresse `http://…` donnée par `make run` au téléphone lit donc toujours YouTube.
+- `audio.php` répond le même 404 pour un fichier absent, celui d’un autre compte, un visiteur ou une fonction fermée.
 
 ## Fichiers et tables
 
@@ -100,6 +131,9 @@ Ce que cela ne protège pas : qui contrôle le site pendant qu’il tourne peut 
 | `api.php` | API de l’outil. Voir la [spécification](api.md) |
 | `audio_files.php` | Titres, quota et dossier des fichiers chiffrés |
 | `bin/jb`, `cli/` | L’outil, en Node et sans dépendance |
+| `audio.php` | Envoie un fichier chiffré à son propriétaire |
+| `tr_offline.php` | Enregistre un navigateur et lui remet sa clé |
+| `assets/storage.js` | Clés du navigateur, téléchargement et déchiffrement ; le lecteur est dans `assets/app.js` |
 | `assets/jbx.js` | Chiffrement et déchiffrement, commun à l’outil et au téléphone |
 | `audio_files` (table) | Un titre par compte : état, taille |
 | `audio_devices` (table) | Un téléphone par ligne : clé publique, et clé du compte chiffrée pour lui |

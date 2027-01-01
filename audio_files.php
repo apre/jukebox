@@ -2,14 +2,15 @@
 
 /**
  * Audio hors connexion, côté site : fichiers chiffrés envoyés par l’utilisateur avec
- * bin/jb. Chargé par api.php, index.php, admin.php et bin/admin. Le site ne voit ni l’audio en clair, ni
- * le nom ou l’origine du fichier, ni aucune clé.
+ * bin/jb. Chargé par api.php, bin/admin et les pages qui lisent ou comptent ces fichiers.
+ * Le site ne voit ni l’audio en clair, ni le nom ou l’origine du fichier, ni aucune clé.
  */
 
 const AUDIO_MAX_SIZE = 51 * 1024 * 1024; // octets ; bin/jb limite l’audio en clair à 50 Mo
 const AUDIO_MAGIC = 'JBX1';
 const AUDIO_MIN_SIZE = 33; // en-tête (4), vecteur (12), un octet d’audio, authentification (16)
 const AUDIO_ABANDONED = 3600; // secondes avant de supprimer un fichier sans titre
+const AUDIO_DEVICE_WAIT = 30 * 86400; // secondes laissées pour autoriser un navigateur
 const AUDIO_DEFAULT_QUOTA = 1000; // Mo par compte
 
 function is_audio_enabled()
@@ -129,13 +130,18 @@ function audio_tracks($user_id, $all)
     }, $tracks);
 }
 
-/** Vidéos du compte qui ont un fichier, en clés ; null si la fonction lui est fermée. */
-function audio_ready_codes($user_id)
+/** La fonction est-elle ouverte, sur le site et pour ce compte ? */
+function is_audio_allowed($user)
 {
-    if (!is_audio_enabled() || (int) db_query('SELECT offline_audio FROM users WHERE id = ?', [$user_id])->fetchColumn() !== 1) {
-        return null;
-    }
-    return array_flip(db_query("SELECT yt_code FROM audio_files WHERE fk_user = ? AND status = 'ready'", [$user_id])->fetchAll(PDO::FETCH_COLUMN));
+    return $user && is_audio_enabled() && (int) db_query('SELECT offline_audio FROM users WHERE id = ?', [$user['id']])->fetchColumn() === 1;
+}
+
+/** Fichiers du compte, vidéo => id ; null si la fonction lui est fermée. */
+function audio_ready_files($user)
+{
+    return is_audio_allowed($user)
+        ? db_query("SELECT yt_code, id FROM audio_files WHERE fk_user = ? AND status = 'ready'", [$user['id']])->fetchAll(PDO::FETCH_KEY_PAIR)
+        : null;
 }
 
 /**
@@ -197,6 +203,18 @@ function delete_track_audio($user_id, $code)
     }
     delete_audio_files([$id]);
     return true;
+}
+
+// --- Navigateurs et téléphones ---
+
+/** Enregistre la clé publique d’un navigateur et renvoie son id. L’utilisateur l’autorise ensuite avec « jb devices ». */
+function add_audio_device($user_id, $public_key)
+{
+    // Jamais autorisés : oubliés. S’ils reviennent, ils s’enregistrent de nouveau.
+    db_query('DELETE FROM audio_devices WHERE fk_user = ? AND wrapped_key IS NULL AND created_at < ?', [$user_id, time() - AUDIO_DEVICE_WAIT]);
+    $id = uuid7();
+    db_query('INSERT INTO audio_devices (id, fk_user, public_key, created_at) VALUES (?, ?, ?, ?)', [$id, $user_id, $public_key, time()]);
+    return $id;
 }
 
 // --- Secret de l’utilisateur ---

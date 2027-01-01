@@ -7,7 +7,20 @@
   let player = null;
   let playerReady = false;
   let playWhenReady = false;
+  let youtubeRequested = false;
   let mode = 'sequential';
+  // Lecteur de la piste en cours : 'youtube', 'storage' (fichier de l’utilisateur), ou null si rien n’a été lancé.
+  let source = null;
+  const storage = {
+    session: null, // voir openStorage() dans storage.js
+    opening: null, // promesse : peut-on lire les fichiers ?
+    audio: null,
+    url: '',
+    opened: false, // « opening » est terminée
+    panel: null,
+    loading: null, // AbortController du chargement en cours
+    playWhenLoaded: false
+  };
   let clearTrackSearch = function () {};
   let refreshTitleScrollers = function () {};
   let searchYoutubeFor = function () {};
@@ -68,20 +81,11 @@
       return;
     }
     setMediaAction('play', function () {
-      if (!tracks.length) {
-        return;
-      }
-      if (playerReady && player) {
-        player.playVideo();
-      } else {
-        playWhenReady = true;
+      if (tracks.length && !isPlaying()) {
+        togglePlayback();
       }
     });
-    setMediaAction('pause', function () {
-      if (playerReady && player) {
-        player.pauseVideo();
-      }
-    });
+    setMediaAction('pause', pausePlayback);
     setMediaAction('previoustrack', function () {
       if (currentIndex > 0) {
         playIndex(currentIndex - 1, true);
@@ -89,8 +93,10 @@
     });
     setMediaAction('nexttrack', playNext);
     setMediaAction('stop', function () {
-      if (playerReady && player) {
-        player.pauseVideo();
+      pausePlayback();
+      if (source === 'storage') {
+        storage.audio.currentTime = 0;
+      } else if (playerReady && player) {
         if (player.seekTo) {
           player.seekTo(0, true);
         }
@@ -178,6 +184,16 @@
     }
     currentIndex = index;
     const track = tracks[index];
+    if (canUseStorage(track)) {
+      playFromStorage(track, autoplay !== false);
+    } else {
+      playFromYouTube(track, autoplay);
+    }
+  }
+
+  function playFromYouTube(track, autoplay) {
+    leaveStorage();
+    source = 'youtube';
     updateTrackUI();
     if (playerReady && player) {
       playWhenReady = false;
@@ -186,9 +202,227 @@
       } else {
         player.loadVideoById(track.videoId);
       }
-    } else if (autoplay !== false) {
-      playWhenReady = true;
+    } else {
+      playWhenReady = autoplay !== false;
+      loadYouTube();
     }
+  }
+
+  // --- Fichiers de l’utilisateur ---
+
+  function canUseStorage(track) {
+    if (!config.storage || !track.audio || !storage.opening) {
+      return false;
+    }
+    if (!storage.opened || (storage.session && storage.session.isReady())) {
+      return true;
+    }
+    // Peut-être autorisé depuis : vérifié sans retarder la lecture, pour la piste suivante.
+    refreshStorage();
+    return false;
+  }
+
+  /** Message sous le lecteur. command : commande à recopier, mise en évidence. */
+  function setStorageNotice(message, command) {
+    let notice = document.getElementById('storage-notice');
+    if (!notice) {
+      notice = document.createElement('p');
+      notice.id = 'storage-notice';
+      notice.className = 'storage-notice';
+      notice.setAttribute('role', 'status');
+      document.getElementById('now-playing').after(notice);
+    }
+    notice.hidden = message === '';
+    notice.textContent = message;
+    if (command) {
+      const code = document.createElement('code');
+      code.textContent = command;
+      notice.append(code);
+    }
+  }
+
+  function showStorageState(ready) {
+    if (ready) {
+      setStorageNotice('');
+    } else {
+      setStorageNotice('Ce navigateur n’est pas encore autorisé à lire tes fichiers : YouTube les remplace. Sur l’ordinateur où tu utilises jb, lance : ',
+        'jb devices ' + storage.session.deviceId());
+    }
+    return ready;
+  }
+
+  /** Vérifie si ce navigateur vient d’être autorisé. */
+  function refreshStorage() {
+    if (!storage.session || storage.session.isReady()) {
+      return;
+    }
+    storage.session.refresh().then(function (ready) {
+      showStorageState(ready);
+      if (ready) {
+        setStorageNotice('Navigateur autorisé : tes fichiers sont lus à partir de la prochaine piste.');
+      }
+    }).catch(function () {
+      return; // le message précédent reste juste
+    });
+  }
+
+  /** Renvoie une promesse : ce navigateur peut-il lire les fichiers ? */
+  async function openStorage() {
+    try {
+      if (!window.isSecureContext || !window.crypto || !window.crypto.subtle || !window.indexedDB) {
+        throw new Error('il faut ouvrir le site en HTTPS');
+      }
+      const module = await import(new URL(config.storage.module, document.baseURI).href);
+      storage.session = module.openStorage({ account: config.storage.account, playlist: config.playlistHash, csrf: config.csrf });
+      return showStorageState(await storage.session.refresh());
+    } catch (error) {
+      setStorageNotice('Tes fichiers audio ne peuvent pas être lus ici (' + error.message + ') : YouTube les remplace.');
+      return false;
+    } finally {
+      storage.opened = true;
+    }
+  }
+
+  function createStoragePlayer() {
+    const frame = document.querySelector('.player-section .player-frame');
+    const panel = document.createElement('div');
+    panel.className = 'storage-player';
+    panel.hidden = true;
+    const audio = document.createElement('audio');
+    audio.controls = true;
+    audio.preload = 'auto';
+    panel.appendChild(audio);
+    frame.appendChild(panel);
+    storage.audio = audio;
+    storage.panel = panel;
+    audio.addEventListener('ended', function () {
+      if (source === 'storage') {
+        playNext();
+      }
+    });
+    ['play', 'pause'].forEach(function (name) {
+      audio.addEventListener(name, function () {
+        if (source === 'storage' && 'mediaSession' in navigator) {
+          navigator.mediaSession.playbackState = name === 'play' ? 'playing' : 'paused';
+        }
+      });
+    });
+    audio.addEventListener('error', function () {
+      // Sans adresse, l’erreur vient d’un fichier déjà quitté.
+      if (source === 'storage' && storage.url) {
+        replaceByYouTube(tracks[currentIndex], 'format refusé par ce navigateur', storage.playWhenLoaded);
+      }
+    });
+  }
+
+  /** Arrête le fichier en cours et libère sa mémoire. */
+  function unloadStorage() {
+    if (storage.loading) {
+      storage.loading.abort();
+      storage.loading = null;
+    }
+    if (storage.url) {
+      const url = storage.url;
+      storage.url = '';
+      storage.audio.pause();
+      storage.audio.removeAttribute('src');
+      storage.audio.load();
+      URL.revokeObjectURL(url);
+    }
+  }
+
+  function leaveStorage() {
+    if (source === 'storage') {
+      unloadStorage();
+      storage.panel.hidden = true;
+      storage.panel.parentElement.classList.remove('has-storage');
+    }
+  }
+
+  function replaceByYouTube(track, reason, autoplay) {
+    setStorageNotice('« ' + track.title + ' » : ' + reason + '. Lecture sur YouTube.');
+    playFromYouTube(track, autoplay);
+  }
+
+  function startAudio() {
+    storage.playWhenLoaded = true;
+    storage.audio.play().catch(function (error) {
+      if (error.name === 'NotAllowedError' && source === 'storage') {
+        // Le navigateur exige un geste plus récent ; le fichier, lui, est prêt.
+        storage.playWhenLoaded = false;
+        setNowPlaying('Appuie sur Lecture / pause pour écouter : ' + tracks[currentIndex].title);
+      }
+    });
+  }
+
+  async function playFromStorage(track, autoplay) {
+    unloadStorage();
+    playWhenReady = false;
+    if (playerReady && player) {
+      player.stopVideo();
+    }
+    source = 'storage';
+    storage.playWhenLoaded = autoplay;
+    storage.panel.hidden = false;
+    storage.panel.parentElement.classList.add('has-storage');
+    storage.panel.style.backgroundImage = 'url("https://i.ytimg.com/vi/' + encodeURIComponent(track.videoId) + '/hqdefault.jpg")';
+    updateTrackUI();
+    setNowPlaying('Chargement : ' + track.title);
+    const loading = new AbortController();
+    storage.loading = loading;
+    let reason = '';
+    const timer = window.setTimeout(function () {
+      reason = 'le site met trop de temps à répondre';
+      loading.abort();
+    }, 60000);
+    try {
+      await storage.opening;
+      if (!storage.session || !storage.session.isReady()) {
+        // Le message affiché dit déjà pourquoi.
+        if (storage.loading === loading) {
+          storage.loading = null;
+          playFromYouTube(track, storage.playWhenLoaded);
+        }
+        return;
+      }
+      const blob = await storage.session.load(track.audio, track.videoId, loading.signal);
+      if (storage.loading !== loading) {
+        return; // une autre piste a été choisie entre-temps
+      }
+      storage.loading = null;
+      storage.url = URL.createObjectURL(blob);
+      storage.audio.src = storage.url;
+      setStorageNotice('');
+      updateTrackUI();
+      if (storage.playWhenLoaded) {
+        startAudio();
+      }
+    } catch (error) {
+      if (storage.loading === loading) {
+        storage.loading = null;
+        replaceByYouTube(track, reason || error.message, storage.playWhenLoaded);
+      }
+    } finally {
+      window.clearTimeout(timer);
+    }
+  }
+
+  function initStorage() {
+    createStoragePlayer();
+    storage.opening = openStorage();
+    // De retour sur la page après « jb devices », sans la recharger.
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden && storage.opened) {
+        refreshStorage();
+      }
+    });
+    storage.opening.then(function (ready) {
+      // Rien de lancé, et rien à lire depuis le site : prépare YouTube comme d’habitude.
+      if (!ready && source === null) {
+        source = 'youtube';
+        loadYouTube();
+      }
+    });
   }
 
   function playNext() {
@@ -219,6 +453,9 @@
       events: {
         onReady: function () {
           playerReady = true;
+          if (source !== 'youtube') {
+            return;
+          }
           updateTrackUI();
           if (playWhenReady) {
             playWhenReady = false;
@@ -226,12 +463,22 @@
           }
         },
         onStateChange: function (event) {
+          if (source !== 'youtube') {
+            // Une vidéo encore en chargement ne doit pas se superposer au fichier.
+            if (event.data === window.YT.PlayerState.PLAYING) {
+              player.stopVideo();
+            }
+            return;
+          }
           updateMediaPlaybackState(event.data);
           if (event.data === window.YT.PlayerState.ENDED) {
             playNext();
           }
         },
         onError: function () {
+          if (source !== 'youtube') {
+            return;
+          }
           updateMediaPlaybackState(null);
           setNowPlaying('Cette vidéo YouTube ne peut pas être lue.');
         }
@@ -240,6 +487,10 @@
   }
 
   function loadYouTube() {
+    if (youtubeRequested) {
+      return;
+    }
+    youtubeRequested = true;
     if (window.YT && window.YT.Player) {
       createPlayer();
       return;
@@ -291,14 +542,38 @@
     if (!tracks.length) {
       return;
     }
-    if (!playerReady || !player) {
+    if (source === null) {
+      playIndex(currentIndex, true);
+    } else if (source === 'storage') {
+      if (!storage.url) {
+        storage.playWhenLoaded = !storage.playWhenLoaded; // encore en chargement
+      } else if (storage.audio.paused) {
+        startAudio();
+      } else {
+        pausePlayback();
+      }
+    } else if (!playerReady || !player) {
       playWhenReady = true;
-      return;
-    }
-    if (player.getPlayerState() === window.YT.PlayerState.PLAYING) {
+    } else if (isPlaying()) {
       player.pauseVideo();
     } else {
       player.playVideo();
+    }
+  }
+
+  function isPlaying() {
+    if (source === 'storage') {
+      return storage.url ? !storage.audio.paused : storage.playWhenLoaded;
+    }
+    return Boolean(playerReady && player && player.getPlayerState && player.getPlayerState() === window.YT.PlayerState.PLAYING);
+  }
+
+  function pausePlayback() {
+    if (source === 'storage') {
+      storage.playWhenLoaded = false;
+      storage.audio.pause();
+    } else if (playerReady && player) {
+      player.pauseVideo();
     }
   }
 
@@ -314,9 +589,12 @@
       next: playNext,
       previous: function () { playIndex(currentIndex - 1, true); },
       progress: function () {
+        if (source === 'storage') {
+          return { playing: isPlaying(), current: storage.audio.currentTime || 0, duration: storage.audio.duration || 0 };
+        }
         const ready = playerReady && player && player.getDuration;
         return {
-          playing: Boolean(ready && player.getPlayerState() === window.YT.PlayerState.PLAYING),
+          playing: isPlaying(),
           current: ready ? player.getCurrentTime() || 0 : 0,
           duration: ready ? player.getDuration() || 0 : 0
         };
@@ -1405,7 +1683,11 @@
     exposePlayer();
     updateModeButtons();
     updateTrackUI();
-    if (tracks.length) {
+    if (config.storage) {
+      initStorage();
+    }
+    if (tracks.length && !canUseStorage(tracks[currentIndex])) {
+      source = 'youtube';
       loadYouTube();
     }
     if (config.isOwner) {

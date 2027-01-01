@@ -221,6 +221,123 @@ final class AudioTest extends IntegrationTestCase
         self::assertStringNotContainsString('track-audio', $browser->get($page)->body);
     }
 
+    /** Clé publique de la bonne taille : le site ne regarde que sa forme. */
+    private static function publicKey(): string
+    {
+        return base64_encode(random_bytes(422));
+    }
+
+    #[TestDox('Le fichier n’est lu que par son propriétaire ; pour les autres, comme s’il n’existait pas')]
+    public function testPlayback(): void
+    {
+        $alice = $this->createAllowedUser('alice');
+        $this->createAllowedUser('bob');
+        $playlist = $this->createPlaylist($alice, true, ['Avec', 'Sans']);
+        self::execute('UPDATE playlist SET yt_code = ? WHERE id = ?', ['crblDrrcunQ', $playlist['tracks'][1]]);
+        $page = 'index.php?session=' . $playlist['hash'];
+        $before = $this->visitor()->get($page)->body;
+        $this->connect('alice');
+        $file = self::encrypted();
+        $id = uuid7();
+        self::assertSame(204, $this->upload($playlist['tracks'][0], $file, ['id' => $id])->status);
+
+        $owner = $this->login('alice');
+        $response = $owner->get('audio.php?id=' . $id);
+        self::assertSame([200, $file], [$response->status, $response->body]);
+        $body = $owner->get($page)->body;
+        self::assertSame(1, substr_count($body, '"audio":"' . $id . '"'));
+        self::assertStringContainsString('"storage":{', $body);
+
+        $others = ['visiteur' => $this->visitor(), 'autre compte autorisé' => $this->login('bob')];
+        foreach ($others as $name => $browser) {
+            $body = $browser->get($page)->body;
+            foreach ([$id, '"audio"', 'storage', 'track-audio', 'Fichier audio'] as $hint) {
+                self::assertStringNotContainsString($hint, $body, $name);
+            }
+            self::assertEquals($browser->get('audio.php?id=' . uuid7()), $browser->get('audio.php?id=' . $id), $name);
+            self::assertSame(404, $browser->get('audio.php?id=' . $id)->status, $name);
+            self::assertSame(404, $browser->postJson('tr_offline.php', ['action' => 'device', 'session' => $playlist['hash'], 'public_key' => self::publicKey()])->status, $name);
+        }
+        self::assertSame($before, $this->visitor()->get($page)->body, 'La page publique ne change pas avec l’envoi.');
+        self::assertSame([], self::rows('SELECT id FROM audio_devices'));
+
+        $missing = $owner->get('audio.php?id=' . uuid7());
+        self::assertEquals($missing, $others['visiteur']->get('audio.php?id=' . $id));
+        foreach (['audio.php', 'audio.php?id[]=' . $id, 'audio.php?id=../../config'] as $path) {
+            self::assertEquals($missing, $owner->get($path), $path);
+        }
+        self::execute('UPDATE users SET offline_audio = 0 WHERE id = ?', [$alice]);
+        self::assertEquals($missing, $owner->get('audio.php?id=' . $id));
+        self::assertStringNotContainsString($id, $owner->get($page)->body);
+        self::execute('UPDATE users SET offline_audio = 1 WHERE id = ?', [$alice]);
+        Server::configure([]);
+        self::assertEquals($missing, $owner->get('audio.php?id=' . $id));
+        self::assertStringNotContainsString($id, $owner->get($page)->body);
+    }
+
+    #[TestDox('Un navigateur s’enregistre s’il a un fichier à lire, puis reçoit sa clé une fois autorisé')]
+    public function testBrowserDevice(): void
+    {
+        $alice = $this->createAllowedUser('alice');
+        $this->createAllowedUser('bob');
+        $track = $this->track($alice);
+        $empty = $this->createPlaylist($alice, false, ['Sans fichier']);
+        self::execute('UPDATE playlist SET yt_code = ? WHERE id = ?', ['crblDrrcunQ', $empty['tracks'][0]]);
+        $hash = self::rows('SELECT s.hash FROM sessions s JOIN playlist p ON p.fk_session = s.id WHERE p.id = ?', [$track])[0]['hash'];
+        $register = ['action' => 'device', 'session' => $hash, 'public_key' => self::publicKey()];
+        $browser = $this->login('alice');
+        self::assertSame(404, $browser->postJson('tr_offline.php', $register)->status, 'Aucun fichier envoyé.');
+        $this->connect('alice');
+        self::assertSame(204, $this->upload($track, self::encrypted())->status);
+
+        self::assertSame(404, $browser->postJson('tr_offline.php', ['session' => $empty['hash']] + $register)->status);
+        self::assertSame(400, $browser->postJson('tr_offline.php', ['public_key' => 'courte'] + $register)->status);
+        self::assertSame(400, $browser->postJson('tr_offline.php', ['action' => 'autre'])->status);
+        self::assertSame(405, $browser->get('tr_offline.php')->status);
+        self::assertSame(419, $browser->request('POST', 'tr_offline.php', json_encode($register), ['Content-Type: application/json'])->status);
+        self::execute('INSERT INTO audio_devices (id, fk_user, public_key, created_at) VALUES (?, ?, ?, ?)', [uuid7(), $alice, 'oubliée', time() - AUDIO_DEVICE_WAIT - 1]);
+
+        $device = $browser->postJson('tr_offline.php', $register)->json();
+        self::assertNull($device['wrapped_key']);
+        $waiting = $this->call(['action' => 'devices'])->json();
+        self::assertSame([[$device['id'], $register['public_key']]], array_map(static fn (array $row): array => [$row['id'], $row['public_key']], $waiting));
+
+        $wrapped = str_repeat('A', 512);
+        self::assertSame(204, $this->form(['action' => 'device', 'id' => $device['id']], ['wrapped_key' => $wrapped])->status);
+        $ask = ['action' => 'device', 'id' => $device['id']];
+        self::assertSame(['id' => $device['id'], 'wrapped_key' => $wrapped], $browser->postJson('tr_offline.php', $ask)->json());
+        self::assertSame(404, $this->login('bob')->postJson('tr_offline.php', $ask)->status);
+
+        self::assertSame(204, $this->call(['action' => 'reset'])->status);
+        self::assertNull($browser->postJson('tr_offline.php', $ask)->json()['wrapped_key']);
+    }
+
+    #[TestDox('Réglage : fichiers d’abord par défaut, YouTube seul si la case est décochée')]
+    public function testSource(): void
+    {
+        $alice = $this->createUser('alice');
+        $browser = $this->login('alice');
+        self::assertStringNotContainsString('audio_source', $browser->get('settings.php')->body);
+
+        self::execute('UPDATE users SET offline_audio = 1 WHERE id = ?', [$alice]);
+        $playlist = $this->createPlaylist($alice, false, ['Un']);
+        $this->connect('alice');
+        self::assertSame(204, $this->upload($playlist['tracks'][0], self::encrypted())->status);
+        $page = 'index.php?session=' . $playlist['hash'];
+        $box = 'type="checkbox" name="audio_source" value="storage"';
+        self::assertStringContainsString($box . ' checked', $browser->get('settings.php')->body);
+        self::assertStringContainsString('"audio":', $browser->get($page)->body);
+
+        $browser->post('tr_settings.php', ['action' => 'preferences', 'audio_source' => 'youtube']);
+        self::assertStringContainsString($box . '>', $browser->get('settings.php')->body);
+        $body = $browser->get($page)->body;
+        self::assertStringNotContainsString('"audio":', $body);
+        self::assertStringNotContainsString('"storage":', $body);
+        self::assertStringContainsString('Fichier audio présent', $body);
+        $browser->post('tr_settings.php', ['action' => 'preferences', 'audio_source' => 'storage']);
+        self::assertStringContainsString('"audio":', $browser->get($page)->body);
+    }
+
     #[TestDox('Supprime un fichier, et lui seul ; le titre peut en recevoir un autre')]
     public function testDelete(): void
     {
