@@ -6,7 +6,7 @@ export TEST_DB_PORT ?= 3308
 PORT         ?= 8000
 ENV          := dotenvx run --strict --
 
-.PHONY: help setup run db-up db-down db-shell test lint test-unit test-integration test-mysql test-db test-db-down
+.PHONY: help setup run migrate db-up db-down db-shell test lint test-unit test-integration test-mysql test-db test-db-down
 
 help: ## Affiche cette aide
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | sed -E 's/:.*## /\t/' | expand -t 20
@@ -17,13 +17,15 @@ setup: ## Installe les outils (asdf) et crée .env
 run: ## Lance l'application sur http://127.0.0.1:8000
 	$(ENV) php -S 127.0.0.1:$(PORT) -t . bin/router.php
 
-db-up: ## Démarre MariaDB, si DB_DRIVER=mysql (schéma importé au premier lancement)
+migrate: ## Met à jour le schéma de la base (automatique avec SQLite)
+	./bin/admin migrate
+
+db-up: ## Démarre MariaDB, si DB_DRIVER=mysql (puis : make migrate)
 	@docker start $(DB_CONTAINER) >/dev/null 2>&1 || $(ENV) sh -c 'docker run -d --name $(DB_CONTAINER) \
 	  -p 127.0.0.1:$$DB_PORT:3306 \
 	  -e MARIADB_RANDOM_ROOT_PASSWORD=1 \
 	  -e MARIADB_DATABASE="$$DB_NAME" -e MARIADB_USER="$$DB_USER" -e MARIADB_PASSWORD="$$DB_PASS" \
 	  -v $(DB_VOLUME):/var/lib/mysql \
-	  -v "$(CURDIR)/database/schema.sql:/docker-entrypoint-initdb.d/schema.sql:ro" \
 	  $(DB_IMAGE) >/dev/null'
 	@for i in $$(seq 60); do \
 	  docker exec $(DB_CONTAINER) healthcheck.sh --connect --innodb_initialized >/dev/null 2>&1 && echo "MariaDB prête." && exit 0; \
@@ -40,7 +42,7 @@ test: lint test-unit test-integration ## Lance toutes les vérifications
 
 lint: ## Vérifie la syntaxe PHP et JavaScript
 	@find . -name '*.php' -not -path './vendor/*' -print0 | xargs -0 -n1 -P4 php -l >/dev/null
-	@node --check assets/app.js
+	@for file in assets/*.js; do node --check "$$file" || exit 1; done
 	@echo "Syntaxe OK."
 
 test-unit: ## Lance les tests unitaires (sans base)
@@ -57,7 +59,6 @@ test-db: ## Démarre la base de test MariaDB (en mémoire, séparée de la base 
 	  -p 127.0.0.1:$(TEST_DB_PORT):3306 --tmpfs /var/lib/mysql \
 	  -e MARIADB_RANDOM_ROOT_PASSWORD=1 -e MARIADB_DATABASE=jukebox_test \
 	  -e MARIADB_USER=jukebox_test -e MARIADB_PASSWORD=jukebox_test \
-	  -v "$(CURDIR)/database/schema.sql:/docker-entrypoint-initdb.d/schema.sql:ro" \
 	  $(DB_IMAGE) >/dev/null
 	@for i in $$(seq 60); do \
 	  docker exec $(TEST_DB) healthcheck.sh --connect --innodb_initialized >/dev/null 2>&1 && exit 0; \

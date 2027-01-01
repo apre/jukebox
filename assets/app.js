@@ -263,27 +263,70 @@
     if (!config || !config.playlistHash) {
       return;
     }
+    // Préférence du compte ; un choix fait sur cette playlist reste prioritaire.
+    mode = document.documentElement.dataset.playMode === 'random' ? 'random' : 'sequential';
     try {
       const saved = window.localStorage.getItem('jukebox-mode-' + config.playlistHash);
       if (saved === 'sequential' || saved === 'random') {
         mode = saved;
       }
     } catch (error) {
-      mode = 'sequential';
+      return;
     }
+  }
+
+  function setMode(value) {
+    mode = value === 'random' ? 'random' : 'sequential';
+    try {
+      window.localStorage.setItem('jukebox-mode-' + config.playlistHash, mode);
+    } catch (error) {
+      setNowPlaying('Le mode ne pourra pas être mémorisé sur ce navigateur.');
+    }
+    updateModeButtons();
+    setNowPlaying(mode === 'random' ? 'Mode aléatoire activé.' : 'Lecture dans l’ordre de la playlist.');
+  }
+
+  function togglePlayback() {
+    if (!tracks.length) {
+      return;
+    }
+    if (!playerReady || !player) {
+      playWhenReady = true;
+      return;
+    }
+    if (player.getPlayerState() === window.YT.PlayerState.PLAYING) {
+      player.pauseVideo();
+    } else {
+      player.playVideo();
+    }
+  }
+
+  /** Commandes du lecteur pour assets/terminal.js. */
+  function exposePlayer() {
+    window.JukeboxPlayer = {
+      tracks: function () { return tracks.slice(); },
+      index: function () { return currentIndex; },
+      mode: function () { return mode; },
+      setMode: setMode,
+      play: function (index) { playIndex(index, true); },
+      toggle: togglePlayback,
+      next: playNext,
+      previous: function () { playIndex(currentIndex - 1, true); },
+      progress: function () {
+        const ready = playerReady && player && player.getDuration;
+        return {
+          playing: Boolean(ready && player.getPlayerState() === window.YT.PlayerState.PLAYING),
+          current: ready ? player.getCurrentTime() || 0 : 0,
+          duration: ready ? player.getDuration() || 0 : 0
+        };
+      }
+    };
   }
 
   function bindPlayerControls() {
     document.querySelectorAll('[data-mode]').forEach(function (button) {
       button.addEventListener('click', function () {
-        mode = button.dataset.mode === 'random' ? 'random' : 'sequential';
-        try {
-          window.localStorage.setItem('jukebox-mode-' + config.playlistHash, mode);
-        } catch (error) {
-          setNowPlaying('Le mode ne pourra pas être mémorisé sur ce navigateur.');
-        }
-        updateModeButtons();
-        setNowPlaying(mode === 'random' ? 'Mode aléatoire activé.' : 'Lecture dans l’ordre de la playlist.');
+        setMode(button.dataset.mode);
       });
     });
 
@@ -299,20 +342,7 @@
 
     const toggle = document.getElementById('play-toggle');
     if (toggle) {
-      toggle.addEventListener('click', function () {
-        if (!tracks.length) {
-          return;
-        }
-        if (!playerReady || !player) {
-          playWhenReady = true;
-          return;
-        }
-        if (player.getPlayerState() === window.YT.PlayerState.PLAYING) {
-          player.pauseVideo();
-        } else {
-          player.playVideo();
-        }
-      });
+      toggle.addEventListener('click', togglePlayback);
     }
 
     const next = document.getElementById('next-track');
@@ -1095,6 +1125,7 @@
     currentIndex = tracks.length ? (mode === 'random' ? randomIndex(-1) : 0) : -1;
     bindPlayerControls();
     setupMediaSession();
+    exposePlayer();
     updateModeButtons();
     updateTrackUI();
     if (tracks.length) {

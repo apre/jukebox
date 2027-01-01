@@ -235,6 +235,34 @@ final class AdminTest extends IntegrationTestCase
         self::assertStringContainsString('Piège ligne', $out);
     }
 
+    #[TestDox('Donne et retire les droits d’administration, et signale le dernier retrait')]
+    public function testRoles(): void
+    {
+        $this->createUser('alice');
+        self::assertStringContainsString('administre maintenant', $this->succeed(['user:promote', 'alice@example.com']));
+        self::assertSame('admin', $this->json('users')[0]['role']);
+        self::assertStringContainsString('plus aucun administrateur', $this->succeed(['user:demote', 'alice@example.com']));
+        self::assertSame('user', $this->json('users')[0]['role']);
+    }
+
+    #[TestDox('Ouvre et ferme les inscriptions')]
+    public function testRegistration(): void
+    {
+        $this->succeed(['registration:close']);
+        self::assertFalse($this->json('stats')['registration_open']);
+        $this->succeed(['registration:open']);
+        self::assertTrue($this->json('stats')['registration_open']);
+    }
+
+    #[TestDox('La base de test est à jour, et migrer une seconde fois ne fait rien')]
+    public function testMigrate(): void
+    {
+        self::assertStringContainsString('déjà à jour', $this->succeed(['migrate']));
+        foreach ($this->json('migrate:status') as $migration) {
+            self::assertNotNull($migration['applied_at']);
+        }
+    }
+
     public static function misuses(): array
     {
         return [
@@ -264,7 +292,7 @@ final class AdminTest extends IntegrationTestCase
     {
         $help = $this->succeed([]);
         $source = (string) file_get_contents(dirname(__DIR__, 2) . '/bin/admin.php');
-        self::assertSame(18, preg_match_all('/^  ([a-z]+(?::[a-z]+)?)(?= )/m', $help, $matches));
+        self::assertSame(25, preg_match_all('/^  ([a-z]+(?::[a-z]+)?)(?= )/m', $help, $matches));
         foreach ($matches[1] as $name) {
             self::assertStringContainsString('function cmd_' . str_replace(':', '_', $name) . '(', $source);
             self::assertStringContainsString('Usage : bin/admin ' . $name, $this->succeed([$name, '--help']));

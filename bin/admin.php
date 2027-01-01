@@ -29,6 +29,8 @@ const COMMANDS = [
     'user:password' => ['<compte>', 'Remplace le mot de passe (généré ou lu sur l’entrée standard)', ['stdin', 'yes']],
     'user:disable' => ['<compte>', 'Désactive un compte : déconnexion immédiate, données conservées', []],
     'user:enable' => ['<compte>', 'Réactive un compte', []],
+    'user:promote' => ['<compte>', 'Donne les droits d’administration, pour la console web', []],
+    'user:demote' => ['<compte>', 'Retire les droits d’administration', []],
     'user:delete' => ['<compte>', 'Supprime un compte, ses playlists et leurs pistes', ['yes']],
     'playlists' => ['', 'Liste les playlists et leur propriétaire', ['search', 'user', 'public', 'json']],
     'playlist' => ['<playlist>', 'Détaille une playlist et ses pistes', ['json']],
@@ -36,6 +38,11 @@ const COMMANDS = [
     'playlist:private' => ['<playlist>', 'Rend une playlist privée', []],
     'playlist:transfer' => ['<playlist> <compte>', 'Donne une playlist à un autre compte', ['yes']],
     'playlist:delete' => ['<playlist>', 'Supprime une playlist et ses pistes', ['yes']],
+    'registration:open' => ['', 'Ouvre les inscriptions à tous', []],
+    'registration:close' => ['', 'Ferme les inscriptions : seule l’administration crée des comptes', []],
+    'migrate' => ['', 'Met le schéma de la base à jour', []],
+    'migrate:status' => ['', 'Liste les migrations appliquées et en attente, sans rien modifier', ['json']],
+    'seed' => ['', 'Crée l’administrateur décrit par ADMIN_EMAIL et ADMIN_PASSWORD, s’il n’y en a aucun', []],
     'stats' => ['', 'Statistiques de la base', ['json']],
     'logins' => ['', 'Échecs de connexion récents et blocages en cours', ['json']],
     'logins:clear' => ['[<e-mail ou IP>]', 'Lève les blocages de connexion, tous par défaut', ['yes']],
@@ -154,29 +161,6 @@ function in_transaction($callback)
     }
 }
 
-function like($text)
-{
-    return '%' . strtr($text, ['!' => '!!', '%' => '!%', '_' => '!_']) . '%';
-}
-
-function fetch_users($where = '1 = 1', $params = [])
-{
-    $users = db_query(
-        'SELECT u.id, u.email, u.display_name, u.created_at, d.disabled_at,
-            (SELECT COUNT(*) FROM sessions s WHERE s.fk_user = u.id) AS playlists,
-            (SELECT COUNT(*) FROM playlist p JOIN sessions s ON s.id = p.fk_session WHERE s.fk_user = u.id) AS tracks
-        FROM users u LEFT JOIN disabled_users d ON d.fk_user = u.id
-        WHERE ' . $where . ' ORDER BY u.id',
-        $params
-    )->fetchAll();
-    foreach ($users as &$user) {
-        foreach (['id', 'playlists', 'tracks'] as $key) {
-            $user[$key] = (int) $user[$key];
-        }
-    }
-    return $users;
-}
-
 /** Un compte se désigne par son id ou son adresse e-mail. */
 function find_user($reference)
 {
@@ -233,12 +217,10 @@ function print_playlists($playlists)
 function new_password($options)
 {
     if (!isset($options['stdin'])) {
-        return [rtrim(strtr(base64_encode(random_bytes(15)), '+/', '-_'), '='), true];
+        return [generate_password(), true];
     }
     $password = rtrim((string) fgets(STDIN), "\r\n");
-    if (strlen($password) < 12) {
-        throw new AdminError('Le mot de passe doit contenir au moins 12 caractères.');
-    }
+    check_password($password);
     return [$password, false];
 }
 
@@ -257,7 +239,7 @@ function cmd_users($args, $options)
     $params = [];
     if (isset($options['search'])) {
         $where[] = "(u.email LIKE ? ESCAPE '!' OR u.display_name LIKE ? ESCAPE '!')";
-        $params = [like($options['search']), like($options['search'])];
+        $params = [like_pattern($options['search']), like_pattern($options['search'])];
     }
     if (isset($options['disabled'])) {
         $where[] = 'd.fk_user IS NOT NULL';
@@ -268,9 +250,10 @@ function cmd_users($args, $options)
         return;
     }
     print_table(array_map(function ($user) {
+        $user['role'] = $user['role'] === 'admin' ? 'admin' : '';
         $user['state'] = $user['disabled_at'] === null ? 'actif' : 'désactivé';
         return $user;
-    }, $users), ['id' => 'ID', 'email' => 'E-mail', 'display_name' => 'Nom', 'state' => 'État', 'playlists' => 'Playlists', 'tracks' => 'Pistes', 'created_at' => 'Inscrit le (UTC)']);
+    }, $users), ['id' => 'ID', 'email' => 'E-mail', 'display_name' => 'Nom', 'role' => 'Rôle', 'state' => 'État', 'playlists' => 'Playlists', 'tracks' => 'Pistes', 'created_at' => 'Inscrit le (UTC)']);
 }
 
 function cmd_user($args, $options)
@@ -282,6 +265,7 @@ function cmd_user($args, $options)
         return;
     }
     say('Compte n° ' . $user['id'] . ' : ' . $user['display_name'] . ' (' . $user['email'] . ')');
+    say('Rôle       : ' . ($user['role'] === 'admin' ? 'administration' : 'utilisateur'));
     say('Inscrit le : ' . $user['created_at'] . ' UTC');
     say('État       : ' . ($user['disabled_at'] === null ? 'actif' : 'désactivé le ' . $user['disabled_at'] . ' UTC'));
     echo "\n";
@@ -290,25 +274,9 @@ function cmd_user($args, $options)
 
 function cmd_user_create($args, $options)
 {
-    $email = strtolower(trim($args[0]));
-    $name = trim($args[1]);
-    // Mêmes règles que register.php.
-    if (!filter_var($email, FILTER_VALIDATE_EMAIL) || string_length($email) > 190) {
-        throw new AdminError('Adresse e-mail invalide.');
-    }
-    if ($name === '' || string_length($name) > 100) {
-        throw new AdminError('Le nom doit contenir de 1 à 100 caractères.');
-    }
     list($password, $generated) = new_password($options);
-    try {
-        db_query('INSERT INTO users (email, password_hash, display_name) VALUES (?, ?, ?)', [$email, password_hash($password, PASSWORD_DEFAULT), $name]);
-    } catch (PDOException $exception) {
-        if ((string) $exception->getCode() === '23000') {
-            throw new AdminError('Un compte existe déjà avec cette adresse e-mail.');
-        }
-        throw $exception;
-    }
-    say('Compte n° ' . db()->lastInsertId() . ' créé : ' . $email);
+    $id = create_user($args[0], $args[1], $password);
+    say('Compte n° ' . $id . ' créé : ' . strtolower(trim($args[0])));
     print_password($password, $generated);
 }
 
@@ -320,8 +288,7 @@ function cmd_user_password($args, $options)
         confirm('Remplacer le mot de passe de ' . $user['email'] . ' ?', $options);
     }
     list($password, $generated) = new_password($options);
-    db_query('UPDATE users SET password_hash = ? WHERE id = ?', [password_hash($password, PASSWORD_DEFAULT), $user['id']]);
-    db_query('DELETE FROM login_attempts WHERE email_hash = ?', [hash('sha256', $user['email'])]);
+    set_user_password($user, $password);
     say('Mot de passe remplacé pour ' . $user['email'] . '. Ses sessions déjà ouvertes le restent.');
     print_password($password, $generated);
 }
@@ -333,7 +300,7 @@ function cmd_user_disable($args, $options)
         say($user['email'] . ' est déjà désactivé.');
         return;
     }
-    db_query('INSERT INTO disabled_users (fk_user) VALUES (?)', [$user['id']]);
+    set_user_disabled($user['id'], true);
     say($user['email'] . ' est désactivé.');
     $public = count(fetch_playlists('s.fk_user = ? AND s.`public` = 1', [$user['id']]));
     if ($public > 0) {
@@ -344,22 +311,32 @@ function cmd_user_disable($args, $options)
 function cmd_user_enable($args, $options)
 {
     $user = find_user($args[0]);
-    db_query('DELETE FROM disabled_users WHERE fk_user = ?', [$user['id']]);
+    set_user_disabled($user['id'], false);
     say($user['email'] . ($user['disabled_at'] === null ? ' est déjà actif.' : ' est réactivé.'));
+}
+
+function cmd_user_promote($args, $options)
+{
+    $user = find_user($args[0]);
+    set_user_role($user['id'], 'admin');
+    say($user['email'] . ' administre maintenant le site.');
+}
+
+function cmd_user_demote($args, $options)
+{
+    $user = find_user($args[0]);
+    set_user_role($user['id'], 'user');
+    say($user['email'] . ' n’a plus les droits d’administration.');
+    if (db_query("SELECT 1 FROM users WHERE role = 'admin' LIMIT 1")->fetchColumn() === false) {
+        say('Le site n’a plus aucun administrateur : bin/admin user:promote <compte>.');
+    }
 }
 
 function cmd_user_delete($args, $options)
 {
     $user = find_user($args[0]);
     confirm(sprintf('Supprimer définitivement %s (%s), %d playlist(s) et %d piste(s) ?', $user['display_name'], $user['email'], $user['playlists'], $user['tracks']), $options);
-    // Suppression explicite : une ancienne base MariaDB peut ne pas avoir les clés étrangères.
-    in_transaction(function () use ($user) {
-        db_query('DELETE FROM playlist WHERE fk_session IN (SELECT id FROM sessions WHERE fk_user = ?)', [$user['id']]);
-        db_query('DELETE FROM sessions WHERE fk_user = ?', [$user['id']]);
-        db_query('DELETE FROM disabled_users WHERE fk_user = ?', [$user['id']]);
-        db_query('DELETE FROM login_attempts WHERE email_hash = ?', [hash('sha256', $user['email'])]);
-        db_query('DELETE FROM users WHERE id = ?', [$user['id']]);
-    });
+    delete_user($user);
     say($user['email'] . ' est supprimé.');
 }
 
@@ -371,7 +348,7 @@ function cmd_playlists($args, $options)
     $params = [];
     if (isset($options['search'])) {
         $where[] = "s.nom LIKE ? ESCAPE '!'";
-        $params[] = like($options['search']);
+        $params[] = like_pattern($options['search']);
     }
     if (isset($options['user'])) {
         $where[] = 's.fk_user = ?';
@@ -440,6 +417,57 @@ function cmd_playlist_delete($args, $options)
 
 // --- Base ---
 
+function cmd_registration_open($args, $options)
+{
+    set_registration_open(true);
+    say('Inscriptions ouvertes.');
+}
+
+function cmd_registration_close($args, $options)
+{
+    set_registration_open(false);
+    say('Inscriptions fermées.');
+}
+
+function cmd_migrate($args, $options)
+{
+    $done = migrate_database(db());
+    foreach ($done as $name) {
+        say('Appliquée : ' . $name);
+    }
+    say($done ? 'Base à jour.' : 'Base déjà à jour.');
+}
+
+/** Code de sortie 1 s’il reste des migrations, pour un script de déploiement. */
+function cmd_migrate_status($args, $options)
+{
+    $applied = applied_migrations(db());
+    $rows = [];
+    foreach (array_keys(migration_files(migration_driver(db()))) as $name) {
+        $rows[] = ['name' => $name, 'applied_at' => isset($applied[$name]) ? $applied[$name] : null];
+    }
+    if (isset($options['json'])) {
+        print_json($rows);
+    } else {
+        print_table(array_map(function ($row) {
+            $row['applied_at'] = $row['applied_at'] === null ? 'en attente' : $row['applied_at'];
+            return $row;
+        }, $rows), ['name' => 'Migration', 'applied_at' => 'Appliquée le (UTC)']);
+    }
+    return in_array(null, array_column($rows, 'applied_at'), true) ? 1 : 0;
+}
+
+function cmd_seed($args, $options)
+{
+    $message = seed_admin();
+    if ($message === null) {
+        $message = config_value('ADMIN_EMAIL') === ''
+            ? 'Rien à faire : ADMIN_EMAIL n’est pas défini.'
+            : 'Rien à faire : le site a déjà un administrateur.';
+    }
+    say($message);
+}
+
 function cmd_stats($args, $options)
 {
     $number = function ($sql, $params = []) {
@@ -460,6 +488,8 @@ function cmd_stats($args, $options)
         'driver' => is_sqlite() ? 'sqlite' : 'mysql',
         'size_bytes' => $size,
         'rows' => [],
+        'users_admin' => $number("SELECT COUNT(*) FROM users WHERE role = 'admin'"),
+        'registration_open' => is_registration_open(),
         'users_disabled' => $number('SELECT COUNT(*) FROM disabled_users'),
         'users_without_playlist' => $number('SELECT COUNT(*) FROM users WHERE id NOT IN (SELECT fk_user FROM sessions WHERE fk_user IS NOT NULL)'),
         'users_last_7_days' => $number('SELECT COUNT(*) FROM users WHERE created_at >= ?', [$since(7)]),
@@ -490,6 +520,7 @@ function cmd_stats($args, $options)
     print_table($tables, ['table' => 'Table', 'label' => 'Contenu', 'count' => 'Lignes']);
     echo "\n";
     say(sprintf('Comptes   : %d en 7 jours, %d en 30 jours, %d sans playlist', $stats['users_last_7_days'], $stats['users_last_30_days'], $stats['users_without_playlist']));
+    say(sprintf('            %d administrateur(s), inscriptions %s', $stats['users_admin'], $stats['registration_open'] ? 'ouvertes' : 'fermées'));
     say(sprintf('Playlists : %d publiques, %d vides, %d créées en 30 jours', $stats['playlists_public'], $stats['playlists_empty'], $stats['playlists_last_30_days']));
     say(sprintf('Pistes    : %d vidéos différentes, %s au total', $stats['videos_distinct'], human_duration($stats['total_seconds'])));
     if ($stats['top_users']) {
@@ -674,6 +705,9 @@ function main($words)
         // SQLite date en UTC ; MariaDB suit sinon le fuseau du serveur.
         db()->exec("SET time_zone = '+00:00'");
     }
+    if (strpos($name, 'migrate') !== 0) {
+        prepare_database(db());
+    }
     return (int) call_user_func('cmd_' . str_replace(':', '_', $name), $args, $options);
 }
 
@@ -683,7 +717,7 @@ session_destroy();
 
 try {
     exit(main(array_slice($argv, 1)));
-} catch (AdminError $exception) {
+} catch (AdminError | AccountError $exception) {
     fwrite(STDERR, clean($exception->getMessage()) . "\n");
     exit($exception->getCode() ?: 1);
 } catch (Throwable $exception) {

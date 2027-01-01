@@ -1,0 +1,180 @@
+<?php
+
+namespace Jukebox\Tests\Integration;
+
+use Jukebox\Tests\Support\Browser;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestDox;
+
+#[TestDox('Console d’administration web')]
+final class AdminConsoleTest extends IntegrationTestCase
+{
+    private Browser $admin;
+    private int $adminId;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->adminId = $this->createUser('chef', 'admin');
+        $this->admin = $this->login('chef');
+    }
+
+    private function act(string $action, int $id, array $fields = []): string
+    {
+        $response = $this->admin->post('tr_admin.php', ['action' => $action, 'id' => $id] + $fields);
+        self::assertSame(302, $response->status);
+        return $this->admin->get($response->location)->body;
+    }
+
+    private static function generatedPassword(string $body): string
+    {
+        self::assertSame(1, preg_match('/une seule fois : ([\w-]{20})</', $body, $matches));
+        return $matches[1];
+    }
+
+    private static function role(int $id): string
+    {
+        return self::rows('SELECT role FROM users WHERE id = ?', [$id])[0]['role'];
+    }
+
+    #[TestDox('Réservée à l’administration, en lecture comme en écriture')]
+    public function testAccess(): void
+    {
+        $alice = $this->createUser('alice');
+        $browser = $this->login('alice');
+        self::assertSame(403, $browser->get('admin.php')->status);
+        self::assertSame(403, $browser->post('tr_admin.php', ['action' => 'promote', 'id' => $alice])->status);
+        self::assertSame('user', self::role($alice));
+        self::assertStringNotContainsString('admin.php', $browser->get('index.php')->body);
+
+        self::assertSame('login.php', $this->visitor()->get('admin.php')->location);
+        self::assertSame('login.php', $this->visitor()->post('tr_admin.php', ['action' => 'promote', 'id' => $alice])->location);
+    }
+
+    #[TestDox('Refuse un lien (GET) et un formulaire sans jeton CSRF')]
+    public function testCsrf(): void
+    {
+        $alice = $this->createUser('alice');
+        self::assertSame(405, $this->admin->get('tr_admin.php')->status);
+        self::assertSame(419, $this->admin->postWithoutCsrf('tr_admin.php', ['action' => 'promote', 'id' => $alice])->status);
+        self::assertSame('user', self::role($alice));
+    }
+
+    #[TestDox('Retirer les droits agit dès la page suivante')]
+    public function testDemotedLosesAccess(): void
+    {
+        $second = $this->createUser('second', 'admin');
+        $browser = $this->login('second');
+        self::assertSame(200, $browser->get('admin.php')->status);
+        $this->act('demote', $second);
+        self::assertSame(403, $browser->get('admin.php')->status);
+    }
+
+    #[TestDox('Crée un compte dont le mot de passe généré n’est affiché qu’une fois')]
+    public function testCreate(): void
+    {
+        $body = $this->act('create', 0, ['display_name' => 'Alice', 'email' => 'Alice@example.com', 'role' => 'user']);
+        $password = self::generatedPassword($body);
+        self::assertStringNotContainsString($password, $this->admin->get('admin.php')->body);
+
+        $response = $this->visitor()->post('login.php', ['email' => 'alice@example.com', 'password' => $password]);
+        self::assertSame('index.php', $response->location);
+    }
+
+    public static function invalidAccounts(): array
+    {
+        return [
+            'adresse invalide' => [['email' => 'alice'], 'adresse e-mail valide'],
+            'adresse déjà prise' => [['email' => 'chef@example.com'], 'existe déjà'],
+            'nom vide' => [['display_name' => ''], 'Indique un nom'],
+            'rôle inventé' => [['role' => 'dieu'], 'Rôle inconnu'],
+        ];
+    }
+
+    #[DataProvider('invalidAccounts')]
+    #[TestDox('Refuse de créer un compte : $_dataName')]
+    public function testInvalidCreate(array $changes, string $message): void
+    {
+        $body = $this->act('create', 0, $changes + ['display_name' => 'Alice', 'email' => 'alice@example.com', 'role' => 'user']);
+        self::assertStringContainsString($message, $body);
+        self::assertCount(1, self::rows('SELECT id FROM users'));
+    }
+
+    #[TestDox('Désactive, réactive, et remplace un mot de passe')]
+    public function testManage(): void
+    {
+        $alice = $this->createUser('alice');
+        $browser = $this->login('alice');
+        $this->act('disable', $alice);
+        self::assertStringNotContainsString('Déconnexion', $browser->get('index.php')->body);
+        $this->act('enable', $alice);
+        $this->login('alice');
+
+        $password = self::generatedPassword($this->act('password', $alice));
+        $response = $this->visitor()->post('login.php', ['email' => 'alice@example.com', 'password' => self::PASSWORD]);
+        self::assertSame(200, $response->status);
+        $response = $this->visitor()->post('login.php', ['email' => 'alice@example.com', 'password' => $password]);
+        self::assertSame('index.php', $response->location);
+    }
+
+    #[TestDox('Ne supprime un compte que si son adresse est retapée')]
+    public function testDelete(): void
+    {
+        $alice = $this->createUser('alice');
+        $this->createPlaylist($alice, false, ['Un']);
+        $this->act('delete', $alice, ['confirm_email' => 'bob@example.com']);
+        self::assertCount(2, self::rows('SELECT id FROM users'));
+
+        $this->act('delete', $alice, ['confirm_email' => 'alice@example.com']);
+        self::assertSame(['chef'], array_column(self::rows('SELECT display_name FROM users'), 'display_name'));
+        self::assertSame([], self::rows('SELECT id FROM playlist'));
+    }
+
+    #[TestDox('On ne peut ni se supprimer, ni se désactiver, ni se rétrograder')]
+    public function testCannotActOnSelf(): void
+    {
+        foreach (['delete', 'disable', 'demote', 'password'] as $action) {
+            self::assertStringContainsString('ton propre compte', $this->act($action, $this->adminId, ['confirm_email' => 'chef@example.com']));
+        }
+        self::assertSame('admin', self::role($this->adminId));
+        self::assertSame([], self::rows('SELECT fk_user FROM disabled_users'));
+        $this->login('chef');
+    }
+
+    #[TestDox('Fermer les inscriptions bloque l’inscription, pas la création par l’administration')]
+    public function testRegistration(): void
+    {
+        $form = ['display_name' => 'Bob', 'email' => 'bob@example.com', 'password' => self::PASSWORD, 'password_confirmation' => self::PASSWORD];
+        $this->act('registration', 0, ['open' => '0']);
+        self::assertSame(403, $this->visitor()->post('register.php', $form)->status);
+        self::assertStringNotContainsString('register.php', $this->visitor()->get('index.php')->body);
+        self::assertStringNotContainsString('register.php', $this->visitor()->get('login.php')->body);
+        $this->act('create', 0, ['display_name' => 'Alice', 'email' => 'alice@example.com', 'role' => 'user']);
+        self::assertCount(2, self::rows('SELECT id FROM users'));
+
+        $this->act('registration', 0, ['open' => '1']);
+        self::assertSame('index.php', $this->visitor()->post('register.php', $form)->location);
+    }
+
+    #[TestDox('Cherche, filtre et pagine les comptes, sans interpréter le HTML')]
+    public function testList(): void
+    {
+        for ($i = 1; $i <= 26; $i++) {
+            $this->createUser(sprintf('membre%02d', $i));
+        }
+        self::execute("UPDATE users SET display_name = '<b>piège</b>' WHERE email = 'membre26@example.com'");
+
+        $first = $this->admin->get('admin.php')->body;
+        self::assertStringContainsString('Page 1 sur 2', $first);
+        self::assertStringContainsString('&lt;b&gt;piège', $first);
+        self::assertStringNotContainsString('<b>piège', $first);
+        self::assertStringNotContainsString('membre01@example.com', $first);
+        self::assertStringContainsString('membre01@example.com', $this->admin->get('admin.php?page=99')->body);
+
+        $found = $this->admin->get('admin.php?q=MEMBRE07')->body;
+        self::assertStringContainsString('membre07@example.com', $found);
+        self::assertStringNotContainsString('membre08@example.com', $found);
+        self::assertStringContainsString('Aucun compte', $this->admin->get('admin.php?q=%25&filter=disabled')->body);
+        self::assertStringNotContainsString('membre', $this->admin->get('admin.php?filter=admin')->body);
+    }
+}

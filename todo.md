@@ -17,6 +17,9 @@
 - pillotage au clavier sur le web, comme interface terminal
 - settings utilisateurs stoqué en base (dark mode, css/styling, mode terminal ? ...)
 
+- apres recherche youtube, ujout de pistes
+- lecture background
+
 
 
 ## stack,dette tech

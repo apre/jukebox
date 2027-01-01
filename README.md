@@ -16,6 +16,9 @@ Application PHP (SQLite ou MariaDB) pour créer des playlists de vidéos YouTube
 - Titres visibles limités à 40 caractères, avec titre complet dans l’info-bulle et le lecteur.
 - Contraintes anti-débordement sur mobile et balayage mesuré des titres trop longs au survol ou au focus, désactivé si le mouvement réduit est demandé.
 - Interface responsive en CSS et JavaScript natifs, sans jQuery Mobile.
+- Console d’administration web : comptes, rôles, ouverture ou fermeture des inscriptions.
+- Préférences enregistrées dans le compte : thème, mode de lecture, raccourcis clavier.
+- Sept thèmes, dont trois en interface ASCII, et une console de commandes pour piloter le site au clavier.
 - Connexion limitée à 5 échecs par compte et par IP, et 20 par IP, sur 15 minutes.
 - Requêtes préparées, protection CSRF et contrôle de propriété sur chaque modification.
 
@@ -61,6 +64,8 @@ Une variable d’environnement du même nom, si le serveur en définit, passe av
 | `DB_NAME` | Nom de la base, `jukebox` par défaut |
 | `DB_USER` | Utilisateur MariaDB, obligatoire avec `mysql` |
 | `DB_PASS` | Mot de passe MariaDB |
+| `DB_AUTO_MIGRATE` | `1` applique les migrations à la première visite, `0` non. Par défaut `1` avec SQLite, `0` avec MariaDB |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_NAME` | Administrateur à créer (voir [Administrateur initial](#administrateur-initial)) |
 | `YOUTUBE_API_KEY` | Clé YouTube Data API v3, obligatoire pour ajouter des vidéos |
 
 Ne committe pas ces valeurs. Restreins la clé API à YouTube Data API v3 dans la console Google Cloud et, si possible, aux adresses IP du serveur. Une restriction par référent HTTP ne convient pas aux appels API effectués côté serveur.
@@ -72,17 +77,31 @@ La recherche utilise `search.list`, qui consomme davantage de quota que `videos.
 1. Crée `config.php` (voir [Configuration](#configuration)).
 2. Prépare la base :
    - **SQLite** : rien à importer, le fichier est créé à la première visite. Le serveur web doit pouvoir écrire dans son dossier. S’il reste sous la racine du site, vérifie que `.htaccess` est bien appliqué ; sinon, place-le ailleurs avec `DB_PATH`.
-   - **MariaDB** : crée une base `jukebox` en `utf8mb4` et importe `database/schema.sql`.
+   - **MariaDB** : crée une base `jukebox` en `utf8mb4`, puis lance `bin/admin migrate` (ou mets `DB_AUTO_MIGRATE` à `1`).
 3. Fais pointer la racine du site vers ce dossier.
-4. Ouvre `register.php` pour créer le premier compte.
+4. Définis `ADMIN_EMAIL` et `ADMIN_PASSWORD`, puis connecte-toi avec : le compte d’administration est créé.
 
-## Migration de l’existant
+## Migrations de la base
 
-Cette section ne concerne que MariaDB. Aucun outil ne copie une base MariaDB vers SQLite.
+Le schéma est décrit par les fichiers numérotés de `database/migrations/`, un par base (`.sqlite.sql` et `.mysql.sql`). Chacun est appliqué une seule fois et noté dans la table `schema_migrations`.
+
+```bash
+bin/admin migrate:status   # ce qui est appliqué, ce qui reste (code de sortie 1 s’il en reste)
+bin/admin migrate          # applique ce qui reste
+```
+
+- **SQLite** : automatique à la première visite. Tout le lot passe, ou rien.
+- **MariaDB** : lance `bin/admin migrate` après chaque déploiement. D’ici là, le site répond « en cours de mise à jour » (503). MariaDB ne sait pas annuler un changement de schéma : sauvegarde d’abord avec `mariadb-dump --single-transaction`.
+
+Une base créée avant ce système est reconnue et complétée, sans perte de données. Seule une base de la toute première version, sans comptes, demande d’abord l’étape suivante.
+
+## Migration de la toute première version
+
+Cette section ne concerne que MariaDB, et les bases dont la table `sessions` n’a pas de colonne `fk_user`. Aucun outil ne copie une base MariaDB vers SQLite.
 
 Fais d’abord une sauvegarde complète. Le script `database/migrate.sql` est une migration unique, pas un script à rejouer.
 
-1. Importe `database/migrate.sql`. Il ajoute les utilisateurs, le propriétaire et la position des pistes. Les positions initiales suivent l’ordre des `id` dans chaque playlist.
+1. Importe `database/migrate.sql`. Il ajoute les utilisateurs, le propriétaire et la position des pistes. Les positions initiales suivent l’ordre des `id` dans chaque playlist. Lance ensuite `bin/admin migrate`.
 2. Configure l’application et crée un compte via `register.php`.
 3. Attribue les anciennes playlists à ce compte en remplacant `ID_DU_COMPTE` par son identifiant :
 
@@ -124,6 +143,21 @@ Tant que les clés étrangères ne sont pas ajoutées, l’application supprime 
 - Pour réorganiser, utilise la poignée `↕` ou les boutons `↑` et `↓`. Une recherche active est effacée avant le déplacement afin de toujours enregistrer la liste complète.
 - Les titres de plus de 40 caractères sont tronqués avec une ellipse ; le titre complet reste disponible dans l’info-bulle, les libellés accessibles et le lecteur. Sur les navigateurs avec JavaScript, un titre qui dépasse réellement son conteneur peut être balayé au survol ou au focus ; la distance est recalculée après redimensionnement et l’animation est désactivée avec `prefers-reduced-motion`.
 
+## Thèmes et pilotage au clavier
+
+« Réglages » propose les thèmes automatique (suit l’appareil), clair, sombre, synthwave et trois terminaux ASCII : vert, ambre et glace. Les préférences sont dans la table `user_settings` : elles suivent le compte d’un appareil à l’autre. Un visiteur a le thème automatique.
+
+| Touche | Action |
+| --- | --- |
+| Espace | Lecture ou pause |
+| `n` / `p` | Piste suivante ou précédente |
+| `j` / `k`, puis Entrée | Parcourir la liste, puis lire |
+| `r` | Aléatoire ou dans l’ordre |
+| `/` | Chercher dans la playlist |
+| `:` ou `?` | Ouvrir la console, avec l’aide pour `?` |
+
+La console est ouverte d’office dans les thèmes terminal. `help` liste ses commandes : `ls`, `cd trip-hop`, `play 3`, `yt morcheeba`, `mk Ma playlist`, `theme amber`… Tab complète, les flèches rappellent l’historique, Échap ferme. L’égaliseur du lecteur ASCII est décoratif : une page ne peut pas lire le son du lecteur YouTube.
+
 ## Lecture en tâche de fond
 
 Une page web ne peut pas garantir la continuation du son lorsque le navigateur passe en tâche de fond ou est fermé. Le système mobile peut suspendre ou terminer l’onglet, et le lecteur YouTube intégré peut interrompre la lecture. Chrome et Firefox peuvent continuer l’audio dans certains cas, mais ce comportement ne peut pas être forcé par le site.
@@ -132,11 +166,24 @@ L’application utilise la Media Session API en meilleur effort pour afficher le
 
 ## Limite de connexion
 
-Les échecs sont enregistrés dans la table `login_attempts` et purgés après 15 minutes. Une base SQLite existante reçoit la table automatiquement. **Sur une base MariaDB existante, importe `database/login_attempts.sql` avant de déployer**, sinon la connexion échoue.
+Les échecs sont enregistrés dans la table `login_attempts` et purgés après 15 minutes.
 
 L’IP est celle de `REMOTE_ADDR`. Derrière un proxy inverse, configure le serveur web pour y rétablir l’IP du client (`mod_remoteip`, `real_ip`) ; sinon tous les visiteurs partagent la même limite.
 
 ## Administration
+
+### Administrateur initial
+
+Définis `ADMIN_EMAIL`, `ADMIN_PASSWORD` (12 caractères au moins) et, si tu veux, `ADMIN_NAME` dans `config.php` ou `.env`. Tant que le site n’a aucun administrateur, le compte est créé à la première connexion ou inscription, ou tout de suite avec `bin/admin seed`.
+
+- Si l’adresse a déjà un compte, il n’est promu que si son mot de passe est `ADMIN_PASSWORD` : les adresses ne sont pas vérifiées, quelqu’un d’autre a pu s’inscrire avec. Sinon, `bin/admin user:promote <e-mail>`.
+- Une fois le compte créé, ces réglages ne servent plus. Change le mot de passe dans « Réglages » et retire `ADMIN_PASSWORD` du fichier.
+
+### Console web
+
+`admin.php`, lien « Admin » de l’en-tête, est réservée aux administrateurs. Elle permet de créer un compte, le désactiver, remplacer son mot de passe, changer son rôle, le supprimer, et de fermer les inscriptions : les comptes sont alors créés uniquement par l’administration. Personne ne peut y modifier son propre compte, il reste donc toujours un administrateur.
+
+### Ligne de commande
 
 `bin/admin` gère le serveur en ligne de commande. Il utilise la même configuration que le site : vérifie la base visée avec `bin/admin stats`.
 
@@ -145,6 +192,8 @@ bin/admin                                  # toutes les commandes
 bin/admin users --search=alice
 bin/admin user:disable alice@example.com
 bin/admin user:delete alice@example.com    # demande confirmation, sauf avec --yes
+bin/admin user:promote alice@example.com   # droits d’administration
+bin/admin registration:close               # comptes créés par l’administration seulement
 bin/admin playlists                        # avec leur propriétaire
 bin/admin stats
 bin/admin backup                           # copie SQLite dans database/
@@ -156,8 +205,6 @@ Il permet aussi de créer un compte, remplacer un mot de passe, transférer, mas
 - Remplacer un mot de passe ne ferme pas les sessions déjà ouvertes.
 - Avec SQLite, lance l’outil avec l’utilisateur du serveur web (`sudo -u www-data bin/admin …`), pour que les fichiers créés lui restent accessibles.
 - Une sauvegarde contient les adresses e-mail et les mots de passe hachés : ne la laisse pas dans un dossier public.
-
-Une base SQLite existante reçoit la table `disabled_users` automatiquement. **Sur une base MariaDB existante, importe `database/disabled_users.sql` avant de déployer**, sinon la connexion échoue.
 
 ## Sécurité importante
 

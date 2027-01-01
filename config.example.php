@@ -15,5 +15,15 @@ return [
     // Avec sqlite, chemin absolu, de préférence hors de la racine du site :
     // 'DB_PATH' => '/home/compte/donnees/jukebox.sqlite',
 
+    // MariaDB seulement : '1' applique les migrations à la première visite,
+    // pour un hébergement sans ligne de commande. Sinon : bin/admin migrate.
+    // 'DB_AUTO_MIGRATE' => '1',
+
+    // Administrateur créé à la première connexion, tant que le site n’en a aucun.
+    // Mot de passe : 12 caractères au moins. À retirer d’ici une fois le compte créé.
+    // 'ADMIN_EMAIL' => '',
+    // 'ADMIN_PASSWORD' => '',
+    // 'ADMIN_NAME' => 'Admin',
+
     'YOUTUBE_API_KEY' => '',
 ];

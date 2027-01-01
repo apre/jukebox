@@ -186,12 +186,21 @@ render_header($playlist ? $playlist['nom'] : ($user ? 'Tes playlists' : 'Playlis
     ], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE) ?>;
   </script>
 <?php else: ?>
+  <pre class="ascii-banner" aria-hidden="true">     _ _   _ _  _______ ____   _____  __
+    | | | | | |/ / ____| __ ) / _ \ \/ /
+ _  | | | | | ' /|  _| |  _ \| | | \  /
+| |_| | |_| | . \| |___| |_) | |_| /  \
+ \___/ \___/|_|\_\_____|____/ \___/_/\_\</pre>
   <?php if (!$user): ?>
     <section class="hero">
       <p class="eyebrow">Ton jukebox YouTube</p>
       <h1>Écoute les playlists publiques.</h1>
       <p>Connecte-toi pour créer tes propres playlists et gérer leur visibilité.</p>
-      <a class="button" href="register.php">Créer gratuitement un compte</a>
+      <?php if (is_registration_open()): ?>
+        <a class="button" href="register.php">Créer gratuitement un compte</a>
+      <?php else: ?>
+        <a class="button" href="login.php">Se connecter</a>
+      <?php endif; ?>
     </section>
   <?php endif; ?>
 

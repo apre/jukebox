@@ -23,6 +23,8 @@ final class Server
     public static function environment(): array
     {
         return [
+            // Vide par défaut : ni le config.php du développeur ni ses secrets ne sont lus.
+            'JUKEBOX_CONFIG' => self::configFile(),
             'DB_DRIVER' => getenv('TEST_DB_DRIVER'),
             'DB_PATH' => (string) getenv('TEST_DB_PATH'),
             'DB_HOST' => getenv('TEST_DB_HOST'),
@@ -32,6 +34,25 @@ final class Server
             'DB_PASS' => getenv('TEST_DB_PASS'),
             'YOUTUBE_API_KEY' => 'fausse-cle',
         ];
+    }
+
+    private static function configFile(): string
+    {
+        static $path = null;
+        if ($path === null) {
+            $path = tempnam(sys_get_temp_dir(), 'jukebox-config-');
+            register_shutdown_function(static function () use ($path): void {
+                @unlink($path);
+            });
+            file_put_contents($path, '<?php return [];');
+        }
+        return $path;
+    }
+
+    /** Remplace le config.php lu par le serveur et par bin/admin. */
+    public static function configure(array $values): void
+    {
+        file_put_contents(self::configFile(), '<?php return ' . var_export($values, true) . ';');
     }
 
     private function __construct()
@@ -48,6 +69,8 @@ final class Server
                 PHP_BINARY,
                 '-d', 'auto_prepend_file=' . __DIR__ . '/fake_youtube.php',
                 '-d', 'error_reporting=-1',
+                // Sinon configure() ne prend effet qu’après opcache.revalidate_freq (2 s).
+                '-d', 'opcache.enable=0',
                 '-d', 'log_errors=1',
                 '-d', 'error_log=',
                 '-S', $address, '-t', $root, $root . '/bin/router.php',

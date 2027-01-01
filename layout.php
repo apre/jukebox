@@ -1,17 +1,27 @@
 <?php
 
+/** Adresse qui change avec le fichier : le navigateur ne garde pas une ancienne version. */
+function asset($path)
+{
+    return $path . '?v=' . (int) @filemtime(__DIR__ . '/' . $path);
+}
+
 function render_header($title, $user = null)
 {
+    $settings = user_settings($user);
+    list(, $color, $ascii) = THEMES[$settings['theme']];
     ?>
 <!doctype html>
-<html lang="fr">
+<html lang="fr" data-theme="<?= e($settings['theme']) ?>" data-play-mode="<?= e($settings['play_mode']) ?>" data-shortcuts="<?= e($settings['shortcuts']) ?>" data-crt="<?= e($settings['crt']) ?>"<?= $ascii ? ' class="ascii"' : '' ?>>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#111827">
+  <meta name="theme-color" content="<?= e($color) ?>">
   <title><?= e($title) ?> · Jukebox</title>
-  <link rel="stylesheet" href="assets/app.css">
-  <script src="assets/app.js" defer></script>
+  <link rel="stylesheet" href="<?= e(asset('assets/app.css')) ?>">
+  <link rel="stylesheet" href="<?= e(asset('assets/themes.css')) ?>">
+  <script src="<?= e(asset('assets/app.js')) ?>" defer></script>
+  <script src="<?= e(asset('assets/terminal.js')) ?>" defer></script>
 </head>
 <body>
 <header class="site-header">
@@ -34,6 +44,8 @@ function render_header($title, $user = null)
             </form>
           </div>
         </details>
+        <?php if (is_admin($user)): ?><a href="admin.php">Admin</a><?php endif; ?>
+        <a href="settings.php">Réglages</a>
         <span class="account-name"><?= e($user['display_name']) ?></span>
         <form method="post" action="logout.php">
           <?= csrf_field() ?>
@@ -41,7 +53,7 @@ function render_header($title, $user = null)
         </form>
       <?php else: ?>
         <a href="login.php">Connexion</a>
-        <a class="button button-small" href="register.php">Créer un compte</a>
+        <?php if (is_registration_open()): ?><a class="button button-small" href="register.php">Créer un compte</a><?php endif; ?>
       <?php endif; ?>
     </nav>
   </div>

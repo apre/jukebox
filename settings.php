@@ -1,0 +1,80 @@
+<?php
+
+require_once __DIR__ . '/bootstrap.php';
+require_once __DIR__ . '/layout.php';
+
+$user = require_user();
+$settings = user_settings($user);
+
+$choices = [
+    'play_mode' => ['Lecture par défaut', ['sequential' => 'Dans l’ordre', 'random' => 'Aléatoire']],
+    'shortcuts' => ['Raccourcis clavier', ['on' => 'Activés', 'off' => 'Désactivés']],
+    'crt' => ['Effet écran cathodique des thèmes terminal', ['on' => 'Activé', 'off' => 'Désactivé']],
+];
+
+render_header('Réglages', $user);
+?>
+<div class="page-heading">
+  <div>
+    <p class="eyebrow"><?= e($user['email']) ?></p>
+    <h1>Réglages</h1>
+  </div>
+</div>
+
+<section class="panel" aria-labelledby="preferences-title">
+  <h2 id="preferences-title">Préférences</h2>
+  <p class="muted">Enregistrées dans ton compte : tu les retrouves sur tous tes appareils.</p>
+  <form id="settings-form" class="stack-form" method="post" action="tr_settings.php">
+    <?= csrf_field() ?>
+    <input type="hidden" name="action" value="preferences">
+    <fieldset class="theme-picker">
+      <legend>Thème</legend>
+      <?php foreach (THEMES as $key => $theme): ?>
+        <label class="theme-card<?= $theme[2] ? ' theme-card-ascii' : '' ?>" data-theme="<?= e($key) ?>">
+          <input type="radio" name="theme" value="<?= e($key) ?>" data-ascii="<?= $theme[2] ? '1' : '0' ?>"<?= $settings['theme'] === $key ? ' checked' : '' ?>>
+          <span class="theme-name"><?= e($theme[0]) ?></span>
+          <span class="theme-swatches" aria-hidden="true"><i></i><i></i><i></i></span>
+        </label>
+      <?php endforeach; ?>
+    </fieldset>
+    <?php foreach ($choices as $name => $choice): ?>
+      <label><?= e($choice[0]) ?>
+        <select name="<?= e($name) ?>">
+          <?php foreach ($choice[1] as $value => $label): ?>
+            <option value="<?= e($value) ?>"<?= $settings[$name] === $value ? ' selected' : '' ?>><?= e($label) ?></option>
+          <?php endforeach; ?>
+        </select>
+      </label>
+    <?php endforeach; ?>
+    <button class="button" type="submit">Enregistrer</button>
+  </form>
+</section>
+
+<section class="panel" aria-labelledby="keys-title">
+  <h2 id="keys-title">Clavier</h2>
+  <dl class="key-list">
+    <?php foreach (['Espace' => 'Lecture ou pause', 'n / p' => 'Piste suivante ou précédente', 'j / k' => 'Descendre ou monter dans la liste, Entrée pour lire', 'r' => 'Aléatoire ou dans l’ordre', '/' => 'Chercher dans la playlist', ':' => 'Ouvrir la console', '?' => 'Aide de la console'] as $key => $label): ?>
+      <div><dt><kbd><?= e($key) ?></kbd></dt><dd><?= e($label) ?></dd></div>
+    <?php endforeach; ?>
+  </dl>
+</section>
+
+<section class="panel" aria-labelledby="password-title">
+  <h2 id="password-title">Mot de passe</h2>
+  <form class="stack-form" method="post" action="tr_settings.php">
+    <?= csrf_field() ?>
+    <input type="hidden" name="action" value="password">
+    <input class="sr-only" type="text" name="username" value="<?= e($user['email']) ?>" autocomplete="username" tabindex="-1" aria-hidden="true" readonly>
+    <label>Mot de passe actuel
+      <input type="password" name="current_password" autocomplete="current-password" required>
+    </label>
+    <label>Nouveau mot de passe
+      <input type="password" name="password" minlength="<?= PASSWORD_MIN_LENGTH ?>" autocomplete="new-password" required>
+    </label>
+    <label>Confirmation
+      <input type="password" name="password_confirmation" minlength="<?= PASSWORD_MIN_LENGTH ?>" autocomplete="new-password" required>
+    </label>
+    <button class="button" type="submit">Changer le mot de passe</button>
+  </form>
+</section>
+<?php render_footer(); ?>

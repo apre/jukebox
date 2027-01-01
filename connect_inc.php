@@ -1,11 +1,17 @@
 <?php
 
-/** Réglage lu dans l’environnement ou, à défaut, dans config.php (voir config.example.php). */
+require_once __DIR__ . '/migrations.php';
+
+/**
+ * Réglage lu dans l’environnement ou, à défaut, dans config.php (voir config.example.php).
+ * JUKEBOX_CONFIG remplace config.php par un autre fichier : les tests ignorent ainsi
+ * la configuration du développeur.
+ */
 function config_value($name, $default = '')
 {
     static $config = null;
     if ($config === null) {
-        $file = __DIR__ . '/config.php';
+        $file = getenv('JUKEBOX_CONFIG') ?: __DIR__ . '/config.php';
         $config = is_file($file) ? require $file : [];
         if (!is_array($config)) {
             throw new RuntimeException('config.php doit renvoyer un tableau : voir config.example.php.');
@@ -20,6 +26,7 @@ function config_value($name, $default = '')
 
 /**
  * Ouvre la base décrite par les réglages DB_* : SQLite par défaut, ou MariaDB.
+ * Ne touche pas au schéma : voir prepare_database().
  * Les tests passent le préfixe TEST_ pour viser leur propre base.
  */
 function connect_database($prefix = '')
@@ -42,9 +49,6 @@ function connect_database($prefix = '')
         // Attente, en secondes, quand une autre requête est en train d’écrire.
         $pdo->setAttribute(PDO::ATTR_TIMEOUT, 5);
         $pdo->exec('PRAGMA foreign_keys = ON');
-        if (!$pdo->query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'disabled_users'")->fetchColumn()) {
-            $pdo->exec(file_get_contents(__DIR__ . '/database/schema.sqlite.sql'));
-        }
         return $pdo;
     }
 

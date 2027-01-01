@@ -1,5 +1,7 @@
 <?php
 
+require_once __DIR__ . '/accounts.php';
+
 if (session_status() === PHP_SESSION_NONE) {
     $secure = !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off';
     session_set_cookie_params([
@@ -165,7 +167,7 @@ function current_user()
     }
 
     $id = (int) $_SESSION['user_id'];
-    $user = db_query('SELECT id, email, display_name FROM users WHERE id = ? LIMIT 1', [$id])->fetch() ?: null;
+    $user = db_query('SELECT id, email, display_name, role FROM users WHERE id = ? LIMIT 1', [$id])->fetch() ?: null;
     if ($user && is_user_disabled($id)) {
         $user = null;
     }

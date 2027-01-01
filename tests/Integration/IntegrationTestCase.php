@@ -21,6 +21,8 @@ abstract class IntegrationTestCase extends TestCase
         // Les clés étrangères suppriment aussi les playlists et les pistes.
         self::db()->exec('DELETE FROM users');
         self::db()->exec('DELETE FROM login_attempts');
+        self::db()->exec('DELETE FROM app_settings');
+        Server::configure([]);
         $this->logOffset = Server::instance()->logSize();
     }
 
@@ -62,6 +64,7 @@ abstract class IntegrationTestCase extends TestCase
                 && (int) self::$db->query("SELECT GET_LOCK('jukebox_tests', 120)")->fetchColumn() !== 1) {
                 throw new RuntimeException('Une autre exécution des tests occupe la base.');
             }
+            migrate_database(self::$db);
         }
         return self::$db;
     }
@@ -83,14 +86,14 @@ abstract class IntegrationTestCase extends TestCase
         return new Browser(Server::instance()->url);
     }
 
-    protected function createUser(string $name): int
+    protected function createUser(string $name, string $role = 'user'): int
     {
         // Calculé une fois : bcrypt est lent, et un coût réduit déclencherait un nouveau hachage.
         static $hash = null;
         $hash ??= password_hash(self::PASSWORD, PASSWORD_DEFAULT);
         self::execute(
-            'INSERT INTO users (email, password_hash, display_name) VALUES (?, ?, ?)',
-            [$name . '@example.com', $hash, $name]
+            'INSERT INTO users (email, password_hash, display_name, role) VALUES (?, ?, ?, ?)',
+            [$name . '@example.com', $hash, $name, $role]
         );
         return (int) self::db()->lastInsertId();
     }

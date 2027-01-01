@@ -1,8 +1,4 @@
--- Appliqué par connect_inc.php quand la table disabled_users, la dernière ajoutée,
--- manque : base vide ou plus ancienne. Doit donc rester rejouable.
--- Garde les mêmes tables et colonnes que schema.sql (MariaDB).
-BEGIN IMMEDIATE;
-
+-- Rejouable : adopte aussi une base créée avant les migrations.
 CREATE TABLE IF NOT EXISTS users (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   email TEXT NOT NULL COLLATE NOCASE UNIQUE,
@@ -48,4 +44,3 @@ CREATE TABLE IF NOT EXISTS disabled_users (
   disabled_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
-COMMIT;
