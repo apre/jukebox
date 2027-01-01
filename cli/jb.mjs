@@ -12,30 +12,6 @@ import { encryptTrack } from '../assets/jbx.js';
 import { readAudio } from './audio.mjs';
 import { accountKey, createSecret, readSecret, secretId, wrapAccountKey } from './keys.mjs';
 
-const HELP = `Usage : jb <commande>
-
-  login <site> <e-mail>     Connecte cet ordinateur à ton compte
-  logout                    Le déconnecte ; ton secret est conservé
-  status                    Connexion, place utilisée et état du secret
-  list                      Titres demandés hors connexion, et leur état
-  ls [playlist]             Playlists, ou titres de la playlist choisie (« ls / » : playlists)
-  cd [playlist]             Choisit une playlist ; « cd », « cd / » ou « cd .. » en sort
-  upload <titre> <fichier>  Chiffre un fichier MP3 ou M4A et l’associe à un titre
-  rm <titre>...             Supprime du site le fichier d’un titre, pour en envoyer un autre
-  devices                   Téléphones en attente d’autorisation
-  devices <id>              Autorise un téléphone à lire tes fichiers
-  reset                     Secret perdu : supprime tes fichiers du site pour recommencer
-
-<playlist> : numéro ou nom. <titre> : numéro, ou nom exact dans la playlist choisie.
-
-Options
-  --all       list : tous les titres de tes playlists
-  --json      toutes les commandes : résultat en JSON, pour les scripts
-  --replace   upload : remplace le fichier déjà associé
-  --stdin     login : lit le mot de passe sur l’entrée standard
-  --yes       reset : ne demande pas de confirmation
-`;
-
 const directory = join(process.env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'jukebox');
 const loginFile = join(directory, 'login.json');
 
@@ -212,38 +188,67 @@ function groupByPlaylist(tracks) {
   return [...playlists.values()];
 }
 
-function sameName(a, b) {
-  const simplify = (text) => clean(text).normalize('NFC').trim().toLowerCase();
-  return simplify(a) === simplify(b);
+/** Erreur suivie d’une liste où choisir un numéro. */
+class ChoiceError extends Error {
+  constructor(message, items, nameKey) {
+    super(message);
+    this.choices = items.slice(0, 10).map((item) => '  ' + String(item.id).padStart(idWidth(items)) + '  ' + item[nameKey]);
+    if (items.length > 10) {
+      this.choices.push('  … et ' + (items.length - 10) + ' de plus');
+    }
+  }
 }
 
-/** Un nombre est toujours un numéro, jamais un nom : « rm 1979 » ne doit pas être ambigu. */
-function pick(candidates, reference, nameKey, missing) {
-  const found = /^\d+$/.test(reference)
-    ? candidates.filter((candidate) => String(candidate.id) === reference)
-    : candidates.filter((candidate) => sameName(candidate[nameKey] ?? '', reference));
-  if (!found.length) {
-    throw new Error(missing);
+/** Pour comparer ce qui est tapé au clavier : ni majuscules, ni accents, ni apostrophe typographique. */
+function fold(text) {
+  return clean(text ?? '').normalize('NFD').replace(/\p{M}/gu, '').replaceAll('’', "'").trim().toLowerCase();
+}
+
+/**
+ * Élément désigné par son numéro, son nom ou un morceau de son nom. Renvoie null s’il n’y en a aucun.
+ * Un nombre est toujours un numéro : « rm 1979 » ne doit pas être ambigu. exact : refuse un morceau.
+ */
+function pick(items, reference, nameKey, exact = false) {
+  if (/^\d+$/.test(reference)) {
+    return items.find((item) => String(item.id) === reference) ?? null;
   }
-  if (found.length > 1) {
-    throw new Error('Plusieurs « ' + reference + ' » : précise le numéro (' + found.map((candidate) => candidate.id).join(', ') + ').');
+  const wanted = fold(reference);
+  if (!wanted) {
+    return null;
   }
-  return found[0];
+  const same = items.filter((item) => fold(item[nameKey]) === wanted);
+  const near = same.length ? same : items.filter((item) => fold(item[nameKey]).includes(wanted));
+  if (near.length === 1 && (same.length || !exact)) {
+    return near[0];
+  }
+  if (near.length) {
+    throw new ChoiceError(exact && !same.length
+      ? 'Aucun nom n’est exactement « ' + reference + ' ». Donne le numéro :'
+      : 'Plusieurs noms correspondent à « ' + reference + ' » : précise le numéro.', near, nameKey);
+  }
+  return null;
 }
 
 function findPlaylist(tracks, reference) {
-  return pick(groupByPlaylist(tracks), reference, 'name', 'Aucune playlist « ' + reference + ' » avec des titres : voir « jb ls / ».');
+  const playlists = groupByPlaylist(tracks);
+  const playlist = pick(playlists, reference, 'name');
+  if (!playlist) {
+    throw new ChoiceError('Aucune playlist « ' + reference + ' » avec des titres.' + (playlists.length ? ' Playlists :' : ''), playlists, 'name');
+  }
+  return playlist;
 }
 
-function findTrack(login, tracks, reference) {
-  if (/^\d+$/.test(reference)) {
-    return pick(tracks, reference, 'title', 'Aucun titre n° ' + reference + ' dans tes playlists : voir « jb ls ».');
-  }
-  if (!login.playlist) {
+function findTrack(login, tracks, reference, exact = false) {
+  const isId = /^\d+$/.test(reference);
+  if (!isId && !login.playlist) {
     throw new Error('Donne le numéro du titre, ou choisis d’abord sa playlist avec « jb cd ».');
   }
-  return pick(tracks.filter((track) => track.playlist_id === login.playlist), reference, 'title',
-    'Aucun titre « ' + reference + ' » dans la playlist choisie : voir « jb ls ».');
+  const track = pick(isId ? tracks : tracks.filter((candidate) => candidate.playlist_id === login.playlist), reference, 'title', exact);
+  if (!track) {
+    throw new Error(isId ? 'Aucun titre n° ' + reference + ' dans tes playlists : voir « jb ls --all ».'
+      : 'Aucun titre « ' + reference + ' » dans la playlist choisie : voir « jb ls ».');
+  }
+  return track;
 }
 
 // --- Commandes ---
@@ -260,9 +265,21 @@ function idWidth(items) {
   return Math.max(2, ...items.map((item) => String(item.id).length));
 }
 
-function sayTrack(track, width) {
-  const size = track.status === 'ready' ? megabytes(track.size) : '';
-  say('  ' + String(track.id).padStart(width) + '  ' + (STATUS[track.status] ?? '-').padEnd(8) + size.padStart(8) + '  ' + (track.url ?? '-').padEnd(43) + '  ' + track.title);
+/** Titres rangés par playlist. Le titre passe avant l’adresse, qui peut être coupée par le terminal. */
+function sayTracks(tracks) {
+  const width = idWidth(tracks);
+  const titleWidth = Math.min(50, Math.max(5, ...tracks.map((track) => clean(track.title).length)));
+  const row = (id, state, size, title, url) => say('  ' + String(id).padStart(width) + '  ' + state.padEnd(7) + '  ' + size.padStart(7) + '  ' + clean(title).padEnd(titleWidth) + '  ' + url);
+  for (const [index, playlist] of groupByPlaylist(tracks).entries()) {
+    if (index) {
+      say('');
+    }
+    say('/' + playlist.name + '  (n° ' + playlist.id + ')');
+    row('N°', 'ÉTAT', 'TAILLE', 'TITRE', 'ADRESSE');
+    for (const track of playlist.tracks) {
+      row(track.id, STATUS[track.status] ?? '-', track.status === 'ready' ? megabytes(track.size) : '', track.title, track.url ?? '-');
+    }
+  }
 }
 
 /** Chaque commande parle avec say(), et renvoie ce qu’affiche --json. */
@@ -318,42 +335,54 @@ const commands = {
       return tracks;
     }
     if (!tracks.length) {
-      say(options.all ? 'Tes playlists sont vides.' : 'Aucun titre demandé. « jb list --all » montre tous tes titres.');
+      say(options.all ? 'Tes playlists sont vides.' : 'Aucun titre demandé. « jb ls --all » montre tous tes titres.');
     }
-    const width = idWidth(tracks);
-    for (const [index, playlist] of groupByPlaylist(tracks).entries()) {
-      if (index) {
-        say('');
-      }
-      say(playlist.name);
-      playlist.tracks.forEach((track) => sayTrack(track, width));
-    }
+    sayTracks(tracks);
     const { used, quota } = await call(login, { action: 'account' });
     say('');
     say('Place utilisée : ' + megabytes(used) + ' sur ' + megabytes(quota));
     return tracks;
   },
 
-  async ls([reference]) {
+  async ls([reference], options) {
     const login = readLogin();
+    if (reference && options.all) {
+      throw new UsageError('Choisis entre une playlist et --all.');
+    }
     const tracks = await fetchTracks(login);
-    if (ROOT.includes(reference) || (!reference && !login.playlist)) {
+    const isRoot = ROOT.includes(reference) || (!reference && !login.playlist);
+    if (isRoot && !options.all && !options.missing) {
       const playlists = groupByPlaylist(tracks).map(({ id, name, tracks: content }) => (
         { id, name, ready: content.filter((track) => track.status === 'ready').length, total: content.length }));
       const width = idWidth(playlists);
-      for (const { id, name, ready, total } of playlists) {
-        say(String(id).padStart(width) + '  ' + (ready + '/' + total).padStart(7) + '  ' + name + '/');
+      if (playlists.length) {
+        say('N°'.padStart(width) + '   PRÊTS  PLAYLIST');
       }
-      say(playlists.length ? 'Titres prêts / total. « jb cd <playlist> » pour en choisir une.' : 'Tes playlists sont vides.');
+      for (const { id, name, ready, total } of playlists) {
+        say(String(id).padStart(width) + '  ' + (ready + '/' + total).padStart(6) + '  ' + name + '/');
+      }
+      if (!playlists.length) {
+        say('Tes playlists sont vides.');
+      }
       return playlists;
     }
-    const playlist = reference
-      ? findPlaylist(tracks, reference)
-      : pick(groupByPlaylist(tracks), String(login.playlist), 'name', 'La playlist choisie est vide ou n’existe plus : « jb cd » pour en sortir.');
-    say('/' + playlist.name);
-    const width = idWidth(playlist.tracks);
-    playlist.tracks.forEach((track) => sayTrack(track, width));
-    return playlist.tracks;
+    let found = tracks;
+    if (reference && !isRoot) {
+      found = findPlaylist(tracks, reference).tracks;
+    } else if (!options.all && !isRoot) {
+      found = tracks.filter((track) => track.playlist_id === login.playlist);
+      if (!found.length) {
+        throw new Error('La playlist choisie est vide ou n’existe plus : « jb cd / » pour en sortir.');
+      }
+    }
+    if (options.missing) {
+      found = found.filter((track) => track.status !== 'ready');
+    }
+    sayTracks(found);
+    if (!found.length) {
+      say(options.missing && tracks.length ? 'Tous les titres ont un fichier.' : 'Tes playlists sont vides.');
+    }
+    return found;
   },
 
   async cd([reference = '/']) {
@@ -376,7 +405,7 @@ const commands = {
     // Tout est vérifié avant la première suppression. Une vidéo en double n’a qu’un fichier.
     const chosen = new Map();
     for (const reference of references) {
-      const track = findTrack(login, tracks, reference);
+      const track = findTrack(login, tracks, reference, true);
       if (track.status !== 'ready') {
         throw new Error('« ' + track.title + ' » n’a pas de fichier. Rien n’a été supprimé.');
       }
@@ -447,41 +476,113 @@ const commands = {
   },
 };
 
-/** commande => [nombre minimal d’arguments, nombre maximal, options acceptées en plus de --json] */
+// --- Aide et lecture de la ligne de commande ---
+
+/** commande => [arguments, description, options acceptées en plus de --json] ; <x> : obligatoire, [x] : facultatif */
 const SYNTAX = {
-  login: [2, 2, ['stdin']],
-  logout: [0, 0, []],
-  status: [0, 0, []],
-  list: [0, 0, ['all']],
-  ls: [0, 1, []],
-  cd: [0, 1, []],
-  upload: [2, 2, ['replace']],
-  rm: [1, Infinity, []],
-  devices: [0, 1, []],
-  reset: [0, 0, ['yes']],
+  login: ['<site> <e-mail>', 'Connecte cet ordinateur à ton compte', ['stdin']],
+  logout: ['', 'Le déconnecte ; ton secret est conservé', []],
+  status: ['', 'Connexion, place utilisée et état du secret', []],
+  ls: ['[playlist]', 'Playlists, ou titres de la playlist choisie', ['all', 'missing']],
+  cd: ['[playlist]', 'Choisit une playlist ; « cd / » en sort', []],
+  upload: ['<titre> <fichier>', 'Chiffre un fichier MP3 ou M4A et l’associe à un titre', ['replace']],
+  rm: ['<titre>...', 'Supprime du site le fichier d’un titre, pour en envoyer un autre', []],
+  devices: ['[id]', 'Téléphones en attente ; avec un id, autorise ce téléphone', []],
+  reset: ['', 'Secret perdu : supprime tes fichiers du site pour recommencer', ['yes']],
+  // Remplacée par ls, et absente de l’aide : gardée pour les scripts.
+  list: ['', 'Titres demandés hors connexion, et leur état', ['all']],
 };
 
+const OPTIONS = {
+  all: 'ls : titres de toutes les playlists',
+  missing: 'ls : seulement les titres sans fichier',
+  replace: 'upload : remplace le fichier déjà associé',
+  stdin: 'login : lit le mot de passe sur l’entrée standard',
+  yes: 'reset : ne demande pas de confirmation',
+  json: 'résultat en JSON, pour les scripts',
+  help: 'aide d’une commande',
+};
+
+/** Commande mal écrite : code de sortie 2. */
+class UsageError extends Error {}
+
+function usage(name) {
+  return ('jb ' + name + ' ' + SYNTAX[name][0]).trim();
+}
+
+function optionLines(names) {
+  return names.map((name) => '  --' + name.padEnd(9) + OPTIONS[name].replace(/^\w+ : /, names.length > 4 ? '$&' : '')).join('\n') + '\n';
+}
+
+function help(name) {
+  if (name) {
+    return 'Usage : ' + usage(name) + '\n\n' + SYNTAX[name][1] + '.\n\n' + optionLines([...SYNTAX[name][2], 'json']);
+  }
+  const commandLines = Object.keys(SYNTAX).filter((command) => command !== 'list')
+    .map((command) => '  ' + usage(command).slice(3).padEnd(26) + SYNTAX[command][1]);
+  return 'Usage : jb <commande> [options]\n\n' + commandLines.join('\n') + `
+
+Une playlist ou un titre se désigne par son numéro, première colonne de « jb ls »,
+ou par un morceau de son nom. Un titre se cherche par son nom dans la playlist choisie.
+« rm » demande le nom entier.
+
+  jb ls                     les playlists et leur numéro
+  jb cd 2                   choisit la playlist n° 2
+  jb ls --missing           ses titres sans fichier
+  jb upload 14 chanson.mp3  envoie le fichier du titre n° 14
+  jb rm 14                  le supprime du site
+
+Options
+` + optionLines(Object.keys(OPTIONS));
+}
+
+/** Renvoie [commande ou null pour l’aide générale, arguments, options]. */
+function parseCommand() {
+  const names = Object.keys(OPTIONS);
+  const { positionals, values, tokens } = parseArgs({
+    allowPositionals: true, strict: false, tokens: true, options: Object.fromEntries(names.map((name) => [name, { type: 'boolean' }])),
+  });
+  let [name, ...args] = positionals;
+  if (name === 'help') {
+    [name, ...args] = args;
+    values.help = true;
+  }
+  if (name && !Object.hasOwn(SYNTAX, name)) {
+    throw new UsageError('Commande inconnue : ' + name + '. « jb help » les affiche toutes.');
+  }
+  for (const token of tokens.filter(({ kind }) => kind === 'option')) {
+    if (!names.includes(token.name) || !token.rawName.startsWith('--')) {
+      throw new UsageError('Option inconnue : ' + token.rawName + '. ' + (name ? 'Voir « jb help ' + name + ' ».' : 'Voir « jb help ».'));
+    }
+    if (token.value !== undefined) {
+      throw new UsageError('L’option ' + token.rawName + ' n’attend pas de valeur.');
+    }
+    if (name && !['json', 'help', ...SYNTAX[name][2]].includes(token.name)) {
+      throw new UsageError('L’option ' + token.rawName + ' ne va pas avec « jb ' + name + ' ». Voir « jb help ' + name + ' ».');
+    }
+  }
+  if (values.help || !name) {
+    return [null, name ? [name] : [], values];
+  }
+  const expected = SYNTAX[name][0].split(' ').filter(Boolean);
+  const required = expected.filter((argument) => argument.startsWith('<'));
+  if (args.length < required.length) {
+    throw new UsageError('Il manque ' + required.slice(args.length).join(' et ').replaceAll('...', '') + '. Usage : ' + usage(name));
+  }
+  if (args.length > expected.length && !SYNTAX[name][0].endsWith('...')) {
+    throw new UsageError('Trop d’arguments. Un nom avec des espaces se met entre guillemets. Usage : ' + usage(name));
+  }
+  return [name, args, values];
+}
+
 async function main() {
-  const names = ['all', 'json', 'replace', 'stdin', 'yes', 'help'];
-  let parsed;
-  try {
-    parsed = parseArgs({ allowPositionals: true, options: Object.fromEntries(names.map((name) => [name, { type: 'boolean' }])) });
-  } catch {
-    parsed = null;
-  }
-  const [name, ...args] = parsed?.positionals ?? [];
-  if (parsed && (parsed.values.help || !name || name === 'help')) {
-    process.stdout.write(HELP);
+  const [name, args, options] = parseCommand();
+  if (!name) {
+    process.stdout.write(help(args[0]));
     return;
   }
-  const [least, most, accepted] = (name && Object.hasOwn(SYNTAX, name) && SYNTAX[name]) || [1, 0, []];
-  if (!parsed || args.length < least || args.length > most || Object.keys(parsed.values).some((option) => option !== 'json' && !accepted.includes(option))) {
-    process.stderr.write(HELP);
-    process.exitCode = 2;
-    return;
-  }
-  json = Boolean(parsed.values.json);
-  const result = await commands[name](args, parsed.values);
+  json = Boolean(options.json);
+  const result = await commands[name](args, options);
   if (json) {
     console.log(JSON.stringify(result, null, 2));
   }
@@ -489,5 +590,6 @@ async function main() {
 
 main().catch((error) => {
   console.error(clean(error.message));
-  process.exitCode = 1;
+  error.choices?.forEach((choice) => console.error(clean(choice)));
+  process.exitCode = error instanceof UsageError ? 2 : 1;
 });

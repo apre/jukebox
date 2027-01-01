@@ -122,12 +122,12 @@ Il faut Node 24 et une copie du dépôt. Le nom `jb` est aussi celui de Jupyter 
 ```bash
 bin/jb login https://jukebox.example.com alice@example.com
 bin/jb status            # connexion et place utilisée
-bin/jb ls                # playlists
-bin/jb cd Route          # choisit une playlist, par son nom ou son numéro
+bin/jb ls                # playlists, avec leur numéro
+bin/jb cd 2              # choisit une playlist, par son numéro ou un morceau de son nom
 bin/jb ls                # ses titres, avec leur numéro
+bin/jb ls --missing      # seulement ceux sans fichier
 bin/jb upload 318 ~/Musique/chanson.mp3
 bin/jb rm 318            # supprime le fichier du site, pour en envoyer un autre
-bin/jb list              # titres demandés ou envoyés
 bin/jb ls --json         # toutes les commandes acceptent --json
 bin/jb logout
 ```

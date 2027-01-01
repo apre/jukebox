@@ -475,6 +475,50 @@ final class AudioTest extends IntegrationTestCase
         self::assertStringContainsString('Ma playlist/', $this->succeed(['ls']));
     }
 
+    #[TestDox('bin/jb : morceaux de noms, titres sans fichier et erreurs qui disent quoi corriger')]
+    public function testToolErgonomics(): void
+    {
+        $alice = $this->createAllowedUser('alice');
+        $tracks = array_map('strval', $this->createPlaylist($alice, false, ['Bénabar - Le dîner', 'Bénabar - L’effet papillon', 'Le sud'])['tracks']);
+        foreach (['aaaaaaaaaaa', 'bbbbbbbbbbb', 'ccccccccccc'] as $i => $code) {
+            self::execute('UPDATE playlist SET yt_code = ? WHERE id = ?', [$code, $tracks[$i]]);
+        }
+        $this->track($alice);
+        self::execute("UPDATE sessions SET nom = 'Été 2026' WHERE id = (SELECT fk_session FROM playlist WHERE id = ?)", [$tracks[0]]);
+        $song = $this->directory . '/a.mp3';
+        file_put_contents($song, 'ID3 audio');
+        $this->succeed(['login', Server::instance()->url, 'alice@example.com', '--stdin'], self::PASSWORD);
+
+        $this->refuse(['cd', 'hiver'], 'Été 2026');
+        self::assertSame("/Été 2026\n", $this->succeed(['cd', 'ete']));
+        $this->refuse(['upload', 'benabar', $song], 'précise le numéro');
+        self::assertStringContainsString('papillon', $this->succeed(['upload', "l'effet", $song]));
+        $this->refuse(['rm', 'papillon'], $tracks[1] . '  Bénabar');
+        self::assertCount(1, self::storedFiles());
+
+        self::assertSame([$tracks[0], $tracks[2]], array_map('strval', array_column($this->json(['ls', '--missing']), 'id')));
+        self::assertCount(3, $this->json(['ls', '/', '--missing']));
+        self::assertCount(4, $this->json(['ls', '--all']));
+        self::assertStringContainsString('ADRESSE', $this->succeed(['ls']));
+
+        foreach ([
+            [['foo'], 'Commande inconnue : foo'],
+            [['upload', '2'], 'Il manque <fichier>. Usage : jb upload <titre> <fichier>'],
+            [['rm'], 'Il manque <titre>'],
+            [['cd', 'Été', '2026'], 'guillemets'],
+            [['ls', '--jsno'], 'Option inconnue : --jsno'],
+            [['ls', '--replace'], 'ne va pas avec « jb ls »'],
+            [['ls', '--all=1'], 'n’attend pas de valeur'],
+            [['ls', 'ete', '--all'], 'Choisis entre'],
+        ] as [$args, $message]) {
+            $result = $this->jukebox($args);
+            self::assertSame(2, $result['code'], $result['out']);
+            self::assertStringContainsString($message, $result['out']);
+        }
+        self::assertStringContainsString('--replace', $this->succeed(['upload', '--help']));
+        self::assertStringContainsString('jb cd 2', $this->succeed([]));
+    }
+
     #[TestDox('bin/jb status : compte, place, état du secret, et échec si la connexion est perdue')]
     public function testToolStatus(): void
     {
