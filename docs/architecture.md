@@ -37,6 +37,7 @@ flowchart LR
 - **Le site ne sait pas d’où vient un fichier.** Il ne reçoit ni son nom, ni son origine, et ne peut pas le lire.
 - **Il sait à quel titre le fichier est associé**, sa taille et sa date d’envoi.
 - Un fichier appartient à un seul compte. Personne d’autre n’y a accès, même si la playlist est publique.
+- Partager une playlist, c’est partager des liens YouTube, rien d’autre : la page montrée aux autres, connectés ou non, n’indique même pas qu’un fichier existe. Seul le propriétaire connecté le voit et peut le lire.
 
 ## Envoi d’un fichier
 

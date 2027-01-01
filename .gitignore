@@ -21,6 +21,9 @@
 # Fichiers de travail
 /tmp/
 
+# Dépôt git à part
+/tools/downloader/
+
 # Éditeurs / OS
 .idea/
 .vscode/
