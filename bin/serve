@@ -39,4 +39,5 @@ if [ "${LAN:-1}" != 0 ]; then
     echo "Aucun réseau détecté : accès depuis cet ordinateur seulement."
   fi
 fi
-exec php -S "$listen:$port" -t . bin/router.php
+# Les fichiers audio envoyés par le conteneur dépassent la limite de PHP (8 Mo).
+exec php -d post_max_size=52M -S "$listen:$port" -t . bin/router.php

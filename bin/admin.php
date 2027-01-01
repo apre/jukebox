@@ -46,6 +46,7 @@ const COMMANDS = [
     'stats' => ['', 'Statistiques de la base', ['json']],
     'logins' => ['', 'Échecs de connexion récents et blocages en cours', ['json']],
     'logins:clear' => ['[<e-mail ou IP>]', 'Lève les blocages de connexion, tous par défaut', ['yes']],
+    'audio:reset' => ['', 'Accepte un nouveau secret du conteneur audio et fait tout préparer de nouveau', ['yes']],
     'check' => ['', 'Cherche les incohérences dans la base, sans rien modifier', ['json']],
     'backup' => ['[<fichier>]', 'Copie la base SQLite, même pendant que le site tourne', []],
 ];
@@ -585,6 +586,13 @@ function cmd_logins_clear($args, $options)
     say('Échecs de connexion effacés : ' . $deleted);
 }
 
+function cmd_audio_reset($args, $options)
+{
+    $files = (int) db_query('SELECT COUNT(*) FROM audio_files')->fetchColumn();
+    confirm(sprintf('Supprimer les fichiers audio et préparer de nouveau %d titre(s) ?', $files), $options);
+    say('Titres remis en attente : ' . reset_audio() . '. Le prochain secret reçu du conteneur sera gardé.');
+}
+
 function cmd_check($args, $options)
 {
     $checks = [
@@ -713,6 +721,7 @@ function main($words)
 
 require_once __DIR__ . '/../connect_inc.php';
 require_once __DIR__ . '/../app.php';
+require_once __DIR__ . '/../audio_files.php';
 session_destroy();
 
 try {

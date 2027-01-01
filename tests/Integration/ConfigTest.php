@@ -20,7 +20,7 @@ final class ConfigTest extends TestCase
         mkdir($this->root . '/bin', 0700, true);
         mkdir($this->root . '/database/migrations', 0700, true);
         $migrations = array_map(static fn (string $path): string => 'database/migrations/' . basename($path), glob($source . '/database/migrations/*.sqlite.sql'));
-        foreach (['connect_inc.php', 'migrations.php', 'accounts.php', 'app.php', 'bin/admin.php', ...$migrations] as $file) {
+        foreach (['connect_inc.php', 'migrations.php', 'accounts.php', 'app.php', 'audio_files.php', 'bin/admin.php', ...$migrations] as $file) {
             copy($source . '/' . $file, $this->root . '/' . $file);
         }
     }

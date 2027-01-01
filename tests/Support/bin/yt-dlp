@@ -1,0 +1,28 @@
+#!/usr/bin/env node
+// Faux yt-dlp : aucun accès au réseau. Le code de la vidéo choisit le résultat.
+'use strict';
+const fs = require('node:fs');
+const args = process.argv.slice(2);
+const code = args[args.length - 1].split('v=')[1];
+const output = args[args.indexOf('--output') + 1].replace('%(ext)s', 'm4a');
+
+const errors = {
+  prive______: 'Private video. Sign in if you\'ve been granted access to this video',
+  bloque_____: 'Sign in to confirm you’re not a bot. Use --cookies-from-browser',
+  reseau_____: 'Unable to download webpage: timed out',
+};
+if (errors[code]) {
+  console.error('ERROR: [youtube] ' + code + ': ' + errors[code]);
+  process.exit(1);
+}
+if (code === 'direct_____') {
+  console.log('[download] Un direct does not pass filter (!is_live), skipping ..');
+} else if (code === 'lent_______') {
+  // Un processus enfant, comme ffmpeg : il doit être arrêté lui aussi.
+  const child = require('node:child_process').spawn('sleep', ['60']);
+  console.log('ENFANT ' + child.pid);
+  setTimeout(() => {}, 60000);
+} else {
+  console.log('APPEL ' + JSON.stringify({ args, env: process.env }));
+  fs.writeFileSync(output, 'audio en clair de ' + code);
+}

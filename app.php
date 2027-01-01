@@ -2,7 +2,8 @@
 
 require_once __DIR__ . '/accounts.php';
 
-if (session_status() === PHP_SESSION_NONE) {
+// worker.php n’a pas de session : chaque appel en laisserait une nouvelle sur le disque.
+if (session_status() === PHP_SESSION_NONE && !defined('JUKEBOX_NO_SESSION')) {
     $secure = !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off';
     session_set_cookie_params([
         'lifetime' => 0,

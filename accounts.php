@@ -126,6 +126,8 @@ function delete_user($user)
         db_query('DELETE FROM sessions WHERE fk_user = ?', [$user['id']]);
         db_query('DELETE FROM disabled_users WHERE fk_user = ?', [$user['id']]);
         db_query('DELETE FROM user_settings WHERE fk_user = ?', [$user['id']]);
+        db_query('DELETE FROM audio_devices WHERE fk_user = ?', [$user['id']]);
+        db_query('DELETE FROM audio_files WHERE fk_user = ?', [$user['id']]);
         db_query('DELETE FROM remember_tokens WHERE fk_user = ?', [$user['id']]);
         db_query('DELETE FROM login_attempts WHERE email_hash = ?', [hash('sha256', $user['email'])]);
         db_query('DELETE FROM users WHERE id = ?', [$user['id']]);

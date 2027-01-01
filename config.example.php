@@ -30,5 +30,11 @@ return [
     // domaine du site. Utilise la fonction mail() de PHP. Vide : envoi désactivé.
     // 'MAIL_FROM' => 'jukebox@example.com',
 
+    // Audio hors connexion : jeton partagé avec le conteneur qui prépare les fichiers.
+    // Crée-le avec « openssl rand -hex 32 ». Vide : worker.php est fermé.
+    // 'AUDIO_WORKER_TOKEN' => '',
+    // Dossier des fichiers chiffrés, database/audio par défaut :
+    // 'AUDIO_PATH' => '/home/compte/donnees/audio',
+
     'YOUTUBE_API_KEY' => '',
 ];

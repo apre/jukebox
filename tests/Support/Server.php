@@ -28,6 +28,7 @@ final class Server
             'JUKEBOX_CONFIG' => self::configFile(),
             'DB_DRIVER' => getenv('TEST_DB_DRIVER'),
             'DB_PATH' => (string) getenv('TEST_DB_PATH'),
+            'AUDIO_PATH' => self::audioDirectory(),
             'DB_HOST' => getenv('TEST_DB_HOST'),
             'DB_PORT' => getenv('TEST_DB_PORT'),
             'DB_NAME' => getenv('TEST_DB_NAME'),
@@ -35,6 +36,20 @@ final class Server
             'DB_PASS' => getenv('TEST_DB_PASS'),
             'YOUTUBE_API_KEY' => 'fausse-cle',
         ];
+    }
+
+    /** Dossier jetable : jamais les fichiers audio du développeur. */
+    private static function audioDirectory(): string
+    {
+        static $path = null;
+        if ($path === null) {
+            $path = sys_get_temp_dir() . '/jukebox-audio-' . bin2hex(random_bytes(6));
+            register_shutdown_function(static function () use ($path): void {
+                array_map('unlink', glob($path . '/*') ?: []);
+                @rmdir($path);
+            });
+        }
+        return $path;
     }
 
     private static function configFile(): string
@@ -74,6 +89,7 @@ final class Server
                 // Sinon configure() ne prend effet qu’après opcache.revalidate_freq (2 s).
                 '-d', 'opcache.enable=0',
                 '-d', 'sendmail_path="/bin/sh ' . __DIR__ . '/sendmail.sh"',
+                '-d', 'post_max_size=60M',
                 '-d', 'log_errors=1',
                 '-d', 'error_log=',
                 '-S', $address, '-t', $root, $root . '/bin/router.php',

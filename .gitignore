@@ -11,6 +11,9 @@
 /database/*.sqlite
 /database/*.sqlite-*
 
+# Audio hors connexion (chiffré)
+/database/audio/
+
 # Dépendances et cache de tests
 /vendor/
 /.phpunit.cache/
