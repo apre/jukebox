@@ -15,10 +15,8 @@ if ($name === '' || string_length($name) > 255) {
 
 $hash = bin2hex(random_bytes(16));
 try {
-    $stmt = db()->prepare('INSERT INTO sessions (nom, hash, `public`, fk_user) VALUES (?, ?, ?, ?)');
-    $stmt->bind_param('ssii', $name, $hash, $public, $user['id']);
-    $stmt->execute();
-} catch (mysqli_sql_exception $exception) {
+    db_query('INSERT INTO sessions (nom, hash, `public`, fk_user) VALUES (?, ?, ?, ?)', [$name, $hash, $public, $user['id']]);
+} catch (PDOException $exception) {
     error_log($exception->getMessage());
     set_flash('error', 'La playlist n’a pas pu être créée.');
     redirect('index.php');

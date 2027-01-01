@@ -4,7 +4,8 @@ namespace Jukebox\Tests\Integration;
 
 use Jukebox\Tests\Support\Browser;
 use Jukebox\Tests\Support\Server;
-use mysqli;
+use PDO;
+use PDOStatement;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 
@@ -12,13 +13,13 @@ abstract class IntegrationTestCase extends TestCase
 {
     protected const PASSWORD = 'motdepasse-de-test';
 
-    private static ?mysqli $db = null;
+    private static ?PDO $db = null;
     private int $logOffset = 0;
 
     protected function setUp(): void
     {
         // Les clés étrangères suppriment aussi les playlists et les pistes.
-        self::db()->query('DELETE FROM users');
+        self::db()->exec('DELETE FROM users');
         $this->logOffset = Server::instance()->logSize();
     }
 
@@ -37,36 +38,43 @@ abstract class IntegrationTestCase extends TestCase
         return Server::instance()->log($this->logOffset);
     }
 
-    protected static function db(): mysqli
+    protected static function db(): PDO
     {
         if (self::$db === null) {
-            $name = (string) getenv('TEST_DB_NAME');
-            // Ces tests vident les tables : jamais sur une autre base.
-            if (!str_ends_with($name, '_test')) {
-                throw new RuntimeException('TEST_DB_NAME doit se terminer par _test.');
+            if (getenv('TEST_DB_DRIVER') === 'mysql') {
+                // Ces tests vident les tables : jamais sur une autre base.
+                if (!str_ends_with((string) getenv('TEST_DB_NAME'), '_test')) {
+                    throw new RuntimeException('TEST_DB_NAME doit se terminer par _test.');
+                }
+            } else {
+                // Un fichier neuf par exécution, transmis au serveur par TEST_DB_PATH.
+                $path = tempnam(sys_get_temp_dir(), 'jukebox-db-');
+                putenv('TEST_DB_PATH=' . $path);
+                register_shutdown_function(static function () use ($path): void {
+                    @unlink($path);
+                });
             }
-            mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
-            self::$db = new mysqli(
-                getenv('TEST_DB_HOST'),
-                getenv('TEST_DB_USER'),
-                getenv('TEST_DB_PASS'),
-                $name,
-                (int) getenv('TEST_DB_PORT')
-            );
-            self::$db->set_charset('utf8mb4');
+            self::$db = connect_database('TEST_');
             // Deux exécutions simultanées videraient les tables l'une de l'autre :
             // la seconde attend. Le verrou tombe à la fermeture de la connexion.
-            $lock = self::$db->query("SELECT GET_LOCK('jukebox_tests', 120)")->fetch_row();
-            if ((int) $lock[0] !== 1) {
+            if (getenv('TEST_DB_DRIVER') === 'mysql'
+                && (int) self::$db->query("SELECT GET_LOCK('jukebox_tests', 120)")->fetchColumn() !== 1) {
                 throw new RuntimeException('Une autre exécution des tests occupe la base.');
             }
         }
         return self::$db;
     }
 
+    protected static function execute(string $sql, array $params = []): PDOStatement
+    {
+        $stmt = self::db()->prepare($sql);
+        $stmt->execute($params);
+        return $stmt;
+    }
+
     protected static function rows(string $sql, array $params = []): array
     {
-        return self::db()->execute_query($sql, $params)->fetch_all(MYSQLI_ASSOC);
+        return self::execute($sql, $params)->fetchAll();
     }
 
     protected function visitor(): Browser
@@ -76,11 +84,11 @@ abstract class IntegrationTestCase extends TestCase
 
     protected function createUser(string $name): int
     {
-        self::db()->execute_query(
+        self::execute(
             'INSERT INTO users (email, password_hash, display_name) VALUES (?, ?, ?)',
             [$name . '@example.com', password_hash(self::PASSWORD, PASSWORD_BCRYPT, ['cost' => 4]), $name]
         );
-        return (int) self::db()->insert_id;
+        return (int) self::db()->lastInsertId();
     }
 
     protected function login(string $name): Browser
@@ -97,19 +105,19 @@ abstract class IntegrationTestCase extends TestCase
     protected function createPlaylist(int $userId, bool $public = false, array $titles = []): array
     {
         $hash = bin2hex(random_bytes(16));
-        self::db()->execute_query(
+        self::execute(
             'INSERT INTO sessions (fk_user, nom, hash, `public`) VALUES (?, ?, ?, ?)',
             [$userId, 'Ma playlist', $hash, (int) $public]
         );
-        $id = (int) self::db()->insert_id;
+        $id = (int) self::db()->lastInsertId();
 
         $tracks = [];
         foreach (array_values($titles) as $index => $title) {
-            self::db()->execute_query(
+            self::execute(
                 'INSERT INTO playlist (title, yt_code, duree, fk_session, `position`) VALUES (?, ?, ?, ?, ?)',
                 [$title, 'kDF_OSyIFTU', 60, $id, $index + 1]
             );
-            $tracks[] = (int) self::db()->insert_id;
+            $tracks[] = (int) self::db()->lastInsertId();
         }
         return ['id' => $id, 'hash' => $hash, 'tracks' => $tracks];
     }

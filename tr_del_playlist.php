@@ -14,9 +14,10 @@ if (!$id) {
     redirect('index.php?session=' . rawurlencode($hash));
 }
 
-$stmt = db()->prepare('DELETE p FROM playlist p INNER JOIN sessions s ON s.id = p.fk_session WHERE p.id = ? AND s.id = ? AND s.fk_user = ?');
-$stmt->bind_param('iii', $id, $playlist['id'], $user['id']);
-$stmt->execute();
+$stmt = db_query(
+    'DELETE FROM playlist WHERE id = ? AND fk_session IN (SELECT id FROM sessions WHERE id = ? AND fk_user = ?)',
+    [$id, $playlist['id'], $user['id']]
+);
 
-set_flash('success', $stmt->affected_rows === 1 ? 'Vidéo supprimée.' : 'Vidéo introuvable.');
+set_flash('success', $stmt->rowCount() === 1 ? 'Vidéo supprimée.' : 'Vidéo introuvable.');
 redirect('index.php?session=' . rawurlencode($hash));

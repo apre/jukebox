@@ -23,6 +23,25 @@ function db()
     return $con;
 }
 
+/** Exécute une requête préparée et renvoie son PDOStatement. */
+function db_query($sql, $params = [])
+{
+    $stmt = db()->prepare($sql);
+    $stmt->execute($params);
+    return $stmt;
+}
+
+/**
+ * Réserve la playlist jusqu’à la fin de la transaction en cours ; renvoie false
+ * si elle n’appartient pas à l’utilisateur. L’UPDATE ne change rien mais pose le
+ * verrou d’écriture, car SQLite ne connaît pas SELECT ... FOR UPDATE.
+ */
+function lock_playlist($playlist_id, $user_id)
+{
+    db_query('UPDATE sessions SET fk_user = fk_user WHERE id = ? AND fk_user = ?', [$playlist_id, $user_id]);
+    return db_query('SELECT id FROM sessions WHERE id = ? AND fk_user = ?', [$playlist_id, $user_id])->fetchColumn() !== false;
+}
+
 function redirect($location)
 {
     header('Location: ' . $location);
@@ -93,11 +112,7 @@ function current_user()
     }
 
     $id = (int) $_SESSION['user_id'];
-    $stmt = db()->prepare('SELECT id, email, display_name FROM users WHERE id = ? LIMIT 1');
-    $stmt->bind_param('i', $id);
-    $stmt->execute();
-    $result = $stmt->get_result();
-    $user = $result->fetch_assoc() ?: null;
+    $user = db_query('SELECT id, email, display_name FROM users WHERE id = ? LIMIT 1', [$id])->fetch() ?: null;
 
     if (!$user) {
         unset($_SESSION['user_id']);
@@ -120,11 +135,7 @@ function find_playlist($hash)
     if (!is_string($hash) || $hash === '') {
         return null;
     }
-    $stmt = db()->prepare('SELECT s.*, u.display_name AS owner_name FROM sessions s LEFT JOIN users u ON u.id = s.fk_user WHERE s.hash = ? LIMIT 1');
-    $stmt->bind_param('s', $hash);
-    $stmt->execute();
-    $result = $stmt->get_result();
-    return $result->fetch_assoc() ?: null;
+    return db_query('SELECT s.*, u.display_name AS owner_name FROM sessions s LEFT JOIN users u ON u.id = s.fk_user WHERE s.hash = ? LIMIT 1', [$hash])->fetch() ?: null;
 }
 
 function is_playlist_owner($playlist, $user)
@@ -156,15 +167,7 @@ function load_playlist_or_exit($hash, $owner_only = false)
 
 function playlist_tracks($playlist_id)
 {
-    $stmt = db()->prepare('SELECT id, title, yt_code, duree, `position` FROM playlist WHERE fk_session = ? ORDER BY `position` ASC, id ASC');
-    $stmt->bind_param('i', $playlist_id);
-    $stmt->execute();
-    $result = $stmt->get_result();
-    $tracks = [];
-    while ($row = $result->fetch_assoc()) {
-        $tracks[] = $row;
-    }
-    return $tracks;
+    return db_query('SELECT id, title, yt_code, duree, `position` FROM playlist WHERE fk_session = ? ORDER BY `position` ASC, id ASC', [$playlist_id])->fetchAll();
 }
 
 function json_response($status, $payload)

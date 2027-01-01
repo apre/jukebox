@@ -3,6 +3,10 @@
 .env.*
 !.env.example
 
+# Base SQLite locale (et ses journaux)
+/database/*.sqlite
+/database/*.sqlite-*
+
 # Dépendances et cache de tests
 /vendor/
 /.phpunit.cache/

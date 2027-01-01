@@ -76,7 +76,7 @@ final class PlaylistTest extends IntegrationTestCase
     {
         $script = '<script>alert(1)</script>';
         $playlist = $this->createPlaylist($this->createUser('alice'), true, [$script]);
-        self::db()->execute_query('UPDATE sessions SET nom = ?', [$script]);
+        self::execute('UPDATE sessions SET nom = ?', [$script]);
 
         self::assertStringNotContainsString($script, $this->visitor()->get('index.php')->body);
         self::assertStringNotContainsString($script, $this->visitor()->get('index.php?session=' . $playlist['hash'])->body);

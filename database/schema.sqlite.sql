@@ -1,0 +1,35 @@
+-- Appliqué automatiquement par connect_inc.php quand la base est vide.
+-- Garde les mêmes tables et colonnes que schema.sql (MariaDB).
+BEGIN IMMEDIATE;
+
+CREATE TABLE IF NOT EXISTS users (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  email TEXT NOT NULL COLLATE NOCASE UNIQUE,
+  password_hash TEXT NOT NULL,
+  display_name TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS sessions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  fk_user INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  nom TEXT NOT NULL COLLATE NOCASE,
+  hash TEXT NOT NULL UNIQUE,
+  public INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions (fk_user);
+CREATE INDEX IF NOT EXISTS idx_sessions_public ON sessions (public);
+
+CREATE TABLE IF NOT EXISTS playlist (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  title TEXT NOT NULL,
+  yt_code TEXT DEFAULT NULL,
+  duree INTEGER DEFAULT NULL,
+  buzz INTEGER DEFAULT NULL,
+  fk_session INTEGER NOT NULL REFERENCES sessions (id) ON DELETE CASCADE,
+  position INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_playlist_session_position ON playlist (fk_session, position);
+
+COMMIT;

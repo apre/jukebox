@@ -29,14 +29,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } else {
         try {
             $hash = password_hash($password, PASSWORD_DEFAULT);
-            $stmt = db()->prepare('INSERT INTO users (email, password_hash, display_name) VALUES (?, ?, ?)');
-            $stmt->bind_param('sss', $email, $hash, $display_name);
-            $stmt->execute();
+            db_query('INSERT INTO users (email, password_hash, display_name) VALUES (?, ?, ?)', [$email, $hash, $display_name]);
+            $user_id = (int) db()->lastInsertId();
             session_regenerate_id(true);
-            $_SESSION['user_id'] = (int) db()->insert_id;
+            $_SESSION['user_id'] = $user_id;
             redirect('index.php');
-        } catch (mysqli_sql_exception $exception) {
-            if ((int) $exception->getCode() === 1062) {
+        } catch (PDOException $exception) {
+            // 23000 : contrainte violée, ici l’unicité de l’adresse.
+            if ((string) $exception->getCode() === '23000') {
                 $error = 'Un compte existe déjà avec cette adresse e-mail.';
             } else {
                 throw $exception;

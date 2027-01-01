@@ -35,18 +35,14 @@ if (!$playlist || !is_playlist_owner($playlist, $user)) {
     json_response(404, ['error' => 'Playlist introuvable.']);
 }
 
-$mysqli = db();
+$db = db();
 $playlist_id = (int) $playlist['id'];
+$db->beginTransaction();
 try {
-    $mysqli->begin_transaction();
-    $stmt = $mysqli->prepare('SELECT id FROM playlist WHERE fk_session = ? ORDER BY `position` ASC, id ASC FOR UPDATE');
-    $stmt->bind_param('i', $playlist_id);
-    $stmt->execute();
-    $result = $stmt->get_result();
-    $existing_ids = [];
-    while ($row = $result->fetch_assoc()) {
-        $existing_ids[] = (int) $row['id'];
+    if (!lock_playlist($playlist_id, (int) $user['id'])) {
+        throw new InvalidArgumentException('Playlist introuvable.');
     }
+    $existing_ids = array_map('intval', db_query('SELECT id FROM playlist WHERE fk_session = ?', [$playlist_id])->fetchAll(PDO::FETCH_COLUMN));
 
     $sorted_ids = $ids;
     $sorted_existing = $existing_ids;
@@ -56,18 +52,16 @@ try {
         throw new InvalidArgumentException('La liste ne correspond pas au contenu de la playlist.');
     }
 
-    $stmt = $mysqli->prepare('UPDATE playlist SET `position` = ? WHERE id = ? AND fk_session = ?');
+    $stmt = $db->prepare('UPDATE playlist SET `position` = ? WHERE id = ? AND fk_session = ?');
     foreach ($ids as $index => $id) {
-        $position = $index + 1;
-        $stmt->bind_param('iii', $position, $id, $playlist_id);
-        $stmt->execute();
+        $stmt->execute([$index + 1, $id, $playlist_id]);
     }
-    $mysqli->commit();
+    $db->commit();
 } catch (InvalidArgumentException $exception) {
-    $mysqli->rollback();
+    $db->rollBack();
     json_response(422, ['error' => $exception->getMessage()]);
 } catch (Throwable $exception) {
-    $mysqli->rollback();
+    $db->rollBack();
     error_log($exception->getMessage());
     json_response(500, ['error' => 'L’ordre n’a pas pu être enregistré.']);
 }

@@ -15,7 +15,9 @@
     </testsuite>
   </testsuites>
   <php>
-    <!-- Base jetable lancée par `make test-db` : aucune valeur secrète ici. -->
+    <!-- SQLite par défaut ; `make test-mysql` passe TEST_DB_DRIVER=mysql. -->
+    <env name="TEST_DB_DRIVER" value="sqlite"/>
+    <!-- MariaDB jetable lancée par `make test-db` : aucune valeur secrète ici. -->
     <env name="TEST_DB_HOST" value="127.0.0.1"/>
     <env name="TEST_DB_PORT" value="3308"/>
     <env name="TEST_DB_NAME" value="jukebox_test"/>

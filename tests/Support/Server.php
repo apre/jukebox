@@ -41,6 +41,8 @@ final class Server
             $pipes,
             $root,
             [
+                'DB_DRIVER' => getenv('TEST_DB_DRIVER'),
+                'DB_PATH' => (string) getenv('TEST_DB_PATH'),
                 'DB_HOST' => getenv('TEST_DB_HOST'),
                 'DB_PORT' => getenv('TEST_DB_PORT'),
                 'DB_NAME' => getenv('TEST_DB_NAME'),

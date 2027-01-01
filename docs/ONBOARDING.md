@@ -7,14 +7,14 @@ Ce guide t'emmène d'une machine vide à l'application qui tourne en local, test
 | Outil | À quoi il sert |
 | --- | --- |
 | [asdf](https://asdf-vm.com/guide/getting-started.html) (0.16 ou plus) | Installe PHP, Node et dotenvx aux versions fixées dans `.tool-versions` |
-| [Docker](https://docs.docker.com/engine/install/) | Fait tourner MariaDB, sans l'installer sur ta machine |
 | `make` et un compilateur C | asdf compile PHP à partir des sources |
+| [Docker](https://docs.docker.com/engine/install/) (facultatif) | Uniquement pour travailler avec MariaDB |
 
 ```bash
-sudo apt-get install build-essential autoconf bison pkg-config libssl-dev libxml2-dev zlib1g-dev unzip
+sudo apt-get install build-essential autoconf bison pkg-config libsqlite3-dev libssl-dev libxml2-dev zlib1g-dev unzip
 ```
 
-Vérifie que Docker fonctionne sans `sudo` avec `docker ps`, et que les *shims* d'asdf sont dans ton `PATH` (voir le guide d'asdf).
+Vérifie que les *shims* d'asdf sont dans ton `PATH` (voir le guide d'asdf).
 
 ## 2. Préparer le projet
 
@@ -24,7 +24,7 @@ Depuis le dossier du projet :
 make setup
 ```
 
-Cette commande installe les outils et les dépendances Composer, puis crée `.env` avec un mot de passe de base aléatoire. La première fois, la compilation de PHP prend plusieurs minutes. Tu peux la relancer sans risque : un `.env` existant est conservé.
+Cette commande installe les outils et les dépendances Composer, puis crée `.env`. La première fois, la compilation de PHP prend plusieurs minutes. Tu peux la relancer sans risque : un `.env` existant est conservé.
 
 ### La clé YouTube
 
@@ -43,9 +43,18 @@ Chaque développeur utilise sa propre clé.
 make run
 ```
 
-Ouvre <http://127.0.0.1:8000> et crée un compte avec « Créer un compte ». `Ctrl+C` arrête l'application. MariaDB continue de tourner : `make db-down` l'arrête et garde les données.
+Ouvre <http://127.0.0.1:8000> et crée un compte avec « Créer un compte ». `Ctrl+C` arrête l'application.
+
+La base est un fichier SQLite, `database/jukebox.sqlite`, créé à la première visite. Pour repartir de zéro, supprime-le.
 
 Si le port 8000 est pris : `make run PORT=8080`.
+
+### Avec MariaDB (facultatif)
+
+1. Dans `.env`, mets `DB_DRIVER=mysql`, décommente les lignes `DB_*` et choisis un mot de passe.
+2. Lance `make db-up`, puis `make run`.
+
+`make db-down` arrête MariaDB et garde les données, `make db-shell` ouvre un client SQL.
 
 ## 4. Lancer les tests
 
@@ -56,19 +65,19 @@ make test
 | Commande | Contenu |
 | --- | --- |
 | `make lint` | Syntaxe PHP et JavaScript |
-| `make test-unit` | Fonctions utilitaires, sans base ni Docker |
+| `make test-unit` | Fonctions utilitaires, sans base |
 | `make test-integration` | L'application entière : comptes, playlists, pistes et droits d'accès |
+| `make test-mysql` | Les mêmes tests d'intégration sur MariaDB (Docker). Non inclus dans `make test` |
 
-Les tests d'intégration démarrent leur propre MariaDB, en mémoire, sur le port 3308. **Ils ne touchent pas à ta base locale.** YouTube y est simulé : ni clé ni connexion nécessaires.
+Les tests d'intégration utilisent un fichier SQLite temporaire (ou, avec `make test-mysql`, leur propre MariaDB en mémoire sur le port 3308). **Ils ne touchent pas à ta base locale.** YouTube y est simulé : ni clé ni connexion nécessaires.
 
 Pour lancer un seul test :
 
 ```bash
-make test-db
 vendor/bin/phpunit --testdox --filter testReorder
 ```
 
-La base de test reste allumée pour accélérer les lancements suivants. Arrête-la avec `make test-db-down`, notamment après une modification de `database/schema.sql` : le schéma n'est importé qu'au démarrage.
+La base de test MariaDB reste allumée pour accélérer les lancements suivants. Arrête-la avec `make test-db-down`, notamment après une modification de `database/schema.sql` : le schéma n'est importé qu'au démarrage.
 
 ## 5. Se repérer dans le code
 
@@ -77,7 +86,7 @@ Il n'y a pas de framework : chaque URL correspond à un fichier PHP à la racine
 | Fichier | Rôle |
 | --- | --- |
 | `bootstrap.php` | Chargé par chaque page : connexion à la base puis `app.php` |
-| `connect_inc.php` | Connexion MariaDB, à partir des variables d'environnement |
+| `connect_inc.php` | Connexion PDO (SQLite ou MariaDB), à partir des variables d'environnement |
 | `app.php` | Session, CSRF, droits d'accès, appels YouTube, fonctions communes |
 | `layout.php` | En-tête et pied de page HTML |
 | `index.php` | Liste des playlists et page d'une playlist |
@@ -104,7 +113,8 @@ verify_csrf();                                 // refuse les formulaires externe
 $playlist = load_playlist_or_exit($hash, true); // refuse les non-propriétaires
 ```
 
-- **SQL :** toujours des requêtes préparées. Dans `bind_param()`, il faut une lettre de type par variable.
+- **SQL :** toujours des requêtes préparées, avec `db_query($sql, $params)`. Le SQL doit fonctionner sur SQLite et sur MariaDB : lance `make test-mysql` si tu modifies une requête.
+- **Schéma :** toute modification se fait dans `database/schema.sql` et dans `database/schema.sqlite.sql`. Une base existante n'est pas mise à jour automatiquement.
 - **HTML :** toute valeur affichée passe par `e()`.
 - **Nouvelle action :** ajoute-la à `writes()` dans `tests/Integration/AccessTest.php`. Les contrôles ci-dessus seront alors testés.
 - **Secrets :** uniquement dans `.env`, jamais dans le code ni dans `.env.example`. Un secret committé doit être révoqué : le supprimer dans un commit suivant ne suffit pas.
@@ -116,10 +126,11 @@ $playlist = load_playlist_or_exit($hash, true); // refuse les non-propriétaires
 | --- | --- |
 | `Definition 8.x.y not found` pendant `make setup` | Le plugin asdf ne connaît pas cette version de PHP : `asdf plugin update php`, puis relance |
 | La compilation de PHP échoue | Une bibliothèque manque : son nom est dans le message d'erreur. Installe le paquet `-dev` correspondant |
-| `La variable DB_USER doit être définie` | L'application a été lancée sans dotenvx. Utilise `make run` |
+| `could not find driver` | PHP a été compilé sans `pdo_sqlite` : relance `make setup` et suis ses instructions |
+| `La variable DB_USER doit être définie` | `DB_DRIVER=mysql` sans les autres lignes `DB_*` dans `.env` |
 | `Access denied` après un changement de `DB_*` dans `.env` | MariaDB n'applique ces valeurs qu'à la création de la base. Remets les anciennes |
-| Port 3307 déjà utilisé | Change `DB_PORT` dans `.env` avant le premier `make run` |
-| Port 3308 déjà utilisé | `make test TEST_DB_PORT=3309` |
+| Port 3307 déjà utilisé | Change `DB_PORT` dans `.env` avant le premier `make db-up` |
+| Port 3308 déjà utilisé | `make test-mysql TEST_DB_PORT=3309` |
 | MariaDB ne répond pas | `docker logs jukebox-mariadb` |
 
-Pour explorer la base : `make db-shell`. Pour voir toutes les commandes : `make`.
+Pour voir toutes les commandes : `make`.

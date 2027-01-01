@@ -14,11 +14,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verify_csrf();
     $email = strtolower(trim(isset($_POST['email']) ? (string) $_POST['email'] : ''));
     $password = isset($_POST['password']) ? (string) $_POST['password'] : '';
-    $stmt = db()->prepare('SELECT id, password_hash FROM users WHERE email = ? LIMIT 1');
-    $stmt->bind_param('s', $email);
-    $stmt->execute();
-    $result = $stmt->get_result();
-    $user = $result->fetch_assoc();
+    $user = db_query('SELECT id, password_hash FROM users WHERE email = ? LIMIT 1', [$email])->fetch();
 
     if ($user && password_verify($password, $user['password_hash'])) {
         session_regenerate_id(true);

@@ -6,7 +6,7 @@ export TEST_DB_PORT ?= 3308
 PORT         ?= 8000
 ENV          := dotenvx run --strict --
 
-.PHONY: help setup run db-up db-down db-shell test lint test-unit test-integration test-db test-db-down
+.PHONY: help setup run db-up db-down db-shell test lint test-unit test-integration test-mysql test-db test-db-down
 
 help: ## Affiche cette aide
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | sed -E 's/:.*## /\t/' | expand -t 20
@@ -14,10 +14,10 @@ help: ## Affiche cette aide
 setup: ## Installe les outils (asdf) et crée .env
 	./bin/setup
 
-run: db-up ## Lance l'application sur http://127.0.0.1:8000
+run: ## Lance l'application sur http://127.0.0.1:8000
 	$(ENV) php -S 127.0.0.1:$(PORT) -t . bin/router.php
 
-db-up: ## Démarre MariaDB (schéma importé au premier lancement)
+db-up: ## Démarre MariaDB, si DB_DRIVER=mysql (schéma importé au premier lancement)
 	@docker start $(DB_CONTAINER) >/dev/null 2>&1 || $(ENV) sh -c 'docker run -d --name $(DB_CONTAINER) \
 	  -p 127.0.0.1:$$DB_PORT:3306 \
 	  -e MARIADB_RANDOM_ROOT_PASSWORD=1 \
@@ -33,7 +33,7 @@ db-up: ## Démarre MariaDB (schéma importé au premier lancement)
 db-down: ## Arrête MariaDB (données conservées)
 	docker stop $(DB_CONTAINER)
 
-db-shell: ## Ouvre un client SQL
+db-shell: ## Ouvre un client SQL sur MariaDB
 	docker exec -it $(DB_CONTAINER) sh -c 'mariadb -u"$$MARIADB_USER" -p"$$MARIADB_PASSWORD" "$$MARIADB_DATABASE"'
 
 test: lint test-unit test-integration ## Lance toutes les vérifications
@@ -46,10 +46,13 @@ lint: ## Vérifie la syntaxe PHP et JavaScript
 test-unit: ## Lance les tests unitaires (sans base)
 	vendor/bin/phpunit --testsuite unit --testdox
 
-test-integration: test-db ## Lance les tests sur une vraie base jetable
+test-integration: ## Lance les tests sur une base SQLite jetable
 	vendor/bin/phpunit --testsuite integration --testdox
 
-test-db: ## Démarre la base de test (en mémoire, séparée de la base locale)
+test-mysql: test-db ## Lance les mêmes tests sur MariaDB (Docker)
+	TEST_DB_DRIVER=mysql vendor/bin/phpunit --testsuite integration --testdox
+
+test-db: ## Démarre la base de test MariaDB (en mémoire, séparée de la base locale)
 	@docker inspect $(TEST_DB) >/dev/null 2>&1 || docker run -d --rm --name $(TEST_DB) \
 	  -p 127.0.0.1:$(TEST_DB_PORT):3306 --tmpfs /var/lib/mysql \
 	  -e MARIADB_RANDOM_ROOT_PASSWORD=1 -e MARIADB_DATABASE=jukebox_test \
@@ -61,5 +64,5 @@ test-db: ## Démarre la base de test (en mémoire, séparée de la base locale)
 	  sleep 1; \
 	done; echo "Base de test muette : docker logs $(TEST_DB)" >&2; exit 1
 
-test-db-down: ## Arrête la base de test
+test-db-down: ## Arrête la base de test MariaDB
 	docker stop $(TEST_DB)

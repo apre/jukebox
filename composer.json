@@ -5,8 +5,12 @@
     "require": {
         "php": ">=7.4",
         "ext-json": "*",
-        "ext-mysqli": "*",
-        "ext-openssl": "*"
+        "ext-openssl": "*",
+        "ext-pdo": "*"
+    },
+    "suggest": {
+        "ext-pdo_mysql": "Pour DB_DRIVER=mysql (MariaDB)",
+        "ext-pdo_sqlite": "Pour DB_DRIVER=sqlite, la valeur par défaut"
     },
     "require-dev": {
         "phpunit/phpunit": "^13.5"

@@ -8,34 +8,26 @@ verify_csrf();
 
 $hash = isset($_POST['session']) ? (string) $_POST['session'] : '';
 $playlist = load_playlist_or_exit($hash, true);
-$mysqli = db();
+$db = db();
 $transaction = false;
 
 try {
-    $mysqli->begin_transaction();
+    $db->beginTransaction();
     $transaction = true;
     $playlist_id = (int) $playlist['id'];
-    $user_id = (int) $user['id'];
 
-    $stmt = $mysqli->prepare('SELECT id FROM sessions WHERE id = ? AND fk_user = ? FOR UPDATE');
-    $stmt->bind_param('ii', $playlist_id, $user_id);
-    $stmt->execute();
-    if (!$stmt->get_result()->fetch_assoc()) {
+    if (!lock_playlist($playlist_id, (int) $user['id'])) {
         throw new RuntimeException('Playlist introuvable.');
     }
 
-    $stmt = $mysqli->prepare('DELETE FROM playlist WHERE fk_session = ?');
-    $stmt->bind_param('i', $playlist_id);
-    $stmt->execute();
-    $stmt = $mysqli->prepare('DELETE FROM sessions WHERE id = ?');
-    $stmt->bind_param('i', $playlist_id);
-    $stmt->execute();
-    $mysqli->commit();
+    db_query('DELETE FROM playlist WHERE fk_session = ?', [$playlist_id]);
+    db_query('DELETE FROM sessions WHERE id = ?', [$playlist_id]);
+    $db->commit();
     $transaction = false;
     set_flash('success', 'Playlist supprimée.');
 } catch (Throwable $exception) {
     if ($transaction) {
-        $mysqli->rollback();
+        $db->rollBack();
     }
     error_log($exception->getMessage());
     set_flash('error', 'La playlist n’a pas pu être supprimée.');

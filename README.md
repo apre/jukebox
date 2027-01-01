@@ -1,6 +1,6 @@
 # Jukebox
 
-Application PHP/MariaDB pour créer des playlists de vidéos YouTube, les organiser et les partager.
+Application PHP (SQLite ou MariaDB) pour créer des playlists de vidéos YouTube, les organiser et les partager.
 
 ## Fonctionnalités
 
@@ -20,8 +20,8 @@ Application PHP/MariaDB pour créer des playlists de vidéos YouTube, les organi
 
 ## Prérequis
 
-- PHP 7.4 ou supérieur avec MySQLi et mysqlnd.
-- MariaDB 10.4 ou supérieur.
+- PHP 7.4 ou supérieur avec PDO et `pdo_sqlite`.
+- Facultatif : MariaDB 10.4 ou supérieur, avec `pdo_mysql`.
 - Une clé YouTube Data API v3 pour récupérer les titres et durées, ajouter une vidéo et rechercher de nouveaux titres.
 - HTTPS en production, notamment pour les cookies sécurisés et la copie du lien de partage.
 
@@ -47,10 +47,12 @@ Définis les variables d’environnement du serveur web :
 
 | Variable | Rôle |
 | --- | --- |
+| `DB_DRIVER` | `sqlite` ou `mysql` (MariaDB). Par défaut `sqlite`, sauf si `DB_USER` est défini |
+| `DB_PATH` | Chemin absolu du fichier SQLite, `database/jukebox.sqlite` par défaut |
 | `DB_HOST` | Hôte MariaDB, `localhost` par défaut |
 | `DB_PORT` | Port MariaDB, `3306` par défaut |
 | `DB_NAME` | Nom de la base, `jukebox` par défaut |
-| `DB_USER` | Utilisateur MariaDB, obligatoire |
+| `DB_USER` | Utilisateur MariaDB, obligatoire avec `mysql` |
 | `DB_PASS` | Mot de passe MariaDB |
 | `YOUTUBE_API_KEY` | Clé YouTube Data API v3, obligatoire pour ajouter des vidéos |
 
@@ -60,13 +62,16 @@ La recherche utilise `search.list`, qui consomme davantage de quota que `videos.
 
 ## Installation neuve
 
-1. Crée une base `jukebox` en `utf8mb4`.
-2. Importe `database/schema.sql`.
-3. Configure les variables d’environnement.
-4. Fais pointer la racine du site vers ce dossier.
-5. Ouvre `register.php` pour créer le premier compte.
+1. Configure les variables d’environnement.
+2. Prépare la base :
+   - **SQLite** : rien à importer, le fichier est créé à la première visite. Le serveur web doit pouvoir écrire dans son dossier. S’il reste sous la racine du site, vérifie que `.htaccess` est bien appliqué ; sinon, place-le ailleurs avec `DB_PATH`.
+   - **MariaDB** : crée une base `jukebox` en `utf8mb4` et importe `database/schema.sql`.
+3. Fais pointer la racine du site vers ce dossier.
+4. Ouvre `register.php` pour créer le premier compte.
 
 ## Migration de l’existant
+
+Cette section ne concerne que MariaDB. Aucun outil ne copie une base MariaDB vers SQLite.
 
 Fais d’abord une sauvegarde complète. Le script `database/migrate.sql` est une migration unique, pas un script à rejouer.
 
@@ -123,5 +128,6 @@ L’historique initial contenait des identifiants MariaDB et une clé API YouTub
 ## Vérifications
 
 ```bash
-make test
+make test        # sur SQLite
+make test-mysql  # les mêmes tests d’intégration sur MariaDB
 ```
