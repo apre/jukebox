@@ -8,6 +8,7 @@
   let playerReady = false;
   let playWhenReady = false;
   let mode = 'sequential';
+  let autoplay = document.documentElement.dataset.autoplay !== 'off';
   let clearTrackSearch = function () {};
   let refreshTitleScrollers = function () {};
   let searchYoutubeFor = function () {};
@@ -212,7 +213,7 @@
     player = new window.YT.Player('youtube-player', {
       videoId: initial.videoId,
       playerVars: {
-        autoplay: 1,
+        autoplay: autoplay ? 1 : 0,
         playsinline: 1,
         rel: 0,
         origin: window.location.origin
@@ -311,6 +312,11 @@
     }
   }
 
+  function setAutoplay(enabled) {
+    autoplay = Boolean(enabled);
+    document.documentElement.dataset.autoplay = autoplay ? 'on' : 'off';
+  }
+
   /** Commandes du lecteur pour assets/terminal.js. */
   function exposePlayer() {
     window.JukeboxPlayer = {
@@ -318,6 +324,8 @@
       index: function () { return currentIndex; },
       mode: function () { return mode; },
       setMode: setMode,
+      autoplay: function () { return autoplay; },
+      setAutoplay: setAutoplay,
       play: function (index) { playIndex(index, true); },
       toggle: togglePlayback,
       next: playNext,

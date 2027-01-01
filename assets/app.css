@@ -1292,6 +1292,14 @@ input[readonly] {
   display: inline-flex;
 }
 
+#settings-form {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+#settings-form .checkbox-label {
+  white-space: normal;
+}
+
 .auth-switch {
   margin: 1.25rem 0 0;
   color: var(--muted);

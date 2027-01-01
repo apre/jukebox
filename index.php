@@ -5,6 +5,7 @@ require_once __DIR__ . '/layout.php';
 require_once __DIR__ . '/spotify.php';
 
 $user = current_user();
+$settings = user_settings($user);
 $hash = isset($_GET['session']) && is_string($_GET['session']) ? trim($_GET['session']) : '';
 $playlist = null;
 $tracks = [];
@@ -22,7 +23,7 @@ if ($hash !== '') {
     $playlists = db_query('SELECT s.*, u.display_name AS owner_name, 0 AS is_owner, (SELECT COUNT(*) FROM playlist p WHERE p.fk_session = s.id) AS track_count FROM sessions s LEFT JOIN users u ON u.id = s.fk_user WHERE s.`public` = 1 ORDER BY s.nom ASC')->fetchAll();
 }
 
-render_header($playlist ? $playlist['nom'] : ($user ? 'Tes playlists' : 'Playlists publiques'), $user);
+render_header($playlist ? $playlist['nom'] : ($user ? 'Tes playlists' : 'Playlists publiques'), $user, $settings);
 ?>
 <?php if ($playlist): ?>
   <div class="page-heading">
@@ -73,7 +74,7 @@ render_header($playlist ? $playlist['nom'] : ($user ? 'Tes playlists' : 'Playlis
         </div>
       <?php endif; ?>
     </div>
-    <p id="now-playing" class="now-playing" aria-live="polite"><?= $tracks ? 'Lecture automatique si ton navigateur l’autorise.' : 'La playlist est vide.' ?></p>
+    <p id="now-playing" class="now-playing" aria-live="polite"><?= $tracks ? ($settings['autoplay'] === 'on' ? 'Lecture automatique si ton navigateur l’autorise.' : 'Appuie sur Lecture / pause pour commencer.') : 'La playlist est vide.' ?></p>
   </section>
 
   <?php if ($is_owner): ?>

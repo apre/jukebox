@@ -25,7 +25,7 @@
 | `/` | Chercher dans la playlist |
 | `:` ou `?` | Ouvrir la console, avec l’aide pour `?` |
 
-La console est ouverte d’office dans les thèmes terminal. `help` liste ses commandes : `ls`, `cd trip-hop`, `play 3`, `yt morcheeba`, `mk Ma playlist`, `theme amber`… Tab complète, les flèches rappellent l’historique, Échap ferme. L’égaliseur du lecteur ASCII est décoratif : une page ne peut pas lire le son du lecteur YouTube.
+La console est ouverte d’office dans les thèmes terminal. `help` liste ses commandes : `ls`, `cd trip-hop`, `play 3`, `yt morcheeba`, `mk Ma playlist`, `theme amber`… `auto` bascule la lecture automatique, tandis que `auto on` et `auto off` la règlent explicitement. Tab complète, les flèches rappellent l’historique, Échap ferme. L’égaliseur du lecteur ASCII est décoratif : une page ne peut pas lire le son du lecteur YouTube.
 
 ## Installer l’application
 
@@ -47,7 +47,7 @@ L’application utilise la Media Session API en meilleur effort pour afficher le
 - Playlists privées réservées à leur propriétaire.
 - Playlists publiques visibles dans l’annuaire et partageables par lien.
 - Lecture dans l’ordre de la playlist ou en mode aléatoire sans répétition immédiate.
-- Lecture automatique de la piste initiale à l’ouverture d’une playlist si le navigateur l’autorise ; sinon, le bouton « Lecture / pause » reste disponible.
+- Lecture automatique de la piste initiale à l’ouverture d’une playlist si le réglage « Autoplay » est activé (par défaut) et si le navigateur l’autorise ; sinon, le bouton « Lecture / pause » reste disponible.
 - Passage à la vidéo suivante piloté par l’API YouTube IFrame, sans rechargement de page.
 - Métadonnées et commandes Media Session en meilleur effort sur les navigateurs compatibles.
 - Recherche YouTube en texte brut avec cartes de résultats, lecture directe et ajout à la playlist.
@@ -58,7 +58,7 @@ L’application utilise la Media Session API en meilleur effort pour afficher le
 - Contraintes anti-débordement sur mobile et balayage mesuré des titres trop longs au survol ou au focus, désactivé si le mouvement réduit est demandé.
 - Interface responsive en CSS et JavaScript natifs, sans jQuery Mobile.
 - Console d’administration web : comptes, rôles, ouverture ou fermeture des inscriptions.
-- Préférences enregistrées dans le compte : thème, mode de lecture, raccourcis clavier.
+- Préférences enregistrées dans le compte : thème, mode de lecture, autoplay activé par défaut, raccourcis clavier.
 - Sept thèmes, dont trois en interface ASCII, et une console de commandes pour piloter le site au clavier.
 - Connexion limitée à 5 échecs par compte et par IP, et 20 par IP, sur 15 minutes.
 - Requêtes préparées, protection CSRF et contrôle de propriété sur chaque modification.

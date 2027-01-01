@@ -6,13 +6,13 @@ function asset($path)
     return $path . '?v=' . (int) @filemtime(__DIR__ . '/' . $path);
 }
 
-function render_header($title, $user = null)
+function render_header($title, $user = null, $settings = null)
 {
-    $settings = user_settings($user);
+    $settings = $settings ?? user_settings($user);
     list(, $color, $ascii) = THEMES[$settings['theme']];
     ?>
 <!doctype html>
-<html lang="fr" data-theme="<?= e($settings['theme']) ?>" data-play-mode="<?= e($settings['play_mode']) ?>" data-shortcuts="<?= e($settings['shortcuts']) ?>" data-crt="<?= e($settings['crt']) ?>"<?= $ascii ? ' class="ascii"' : '' ?>>
+<html lang="fr" data-theme="<?= e($settings['theme']) ?>" data-play-mode="<?= e($settings['play_mode']) ?>" data-autoplay="<?= e($settings['autoplay']) ?>" data-shortcuts="<?= e($settings['shortcuts']) ?>" data-crt="<?= e($settings['crt']) ?>"<?= $ascii ? ' class="ascii"' : '' ?>>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
