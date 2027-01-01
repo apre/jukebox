@@ -212,7 +212,8 @@
     player = new window.YT.Player('youtube-player', {
       videoId: initial.videoId,
       playerVars: {
-        autoplay: 0,
+        autoplay: 1,
+        playsinline: 1,
         rel: 0,
         origin: window.location.origin
       },
@@ -227,6 +228,14 @@
         },
         onStateChange: function (event) {
           updateMediaPlaybackState(event.data);
+          const current = tracks[currentIndex];
+          if (event.data === window.YT.PlayerState.PLAYING && current) {
+            setNowPlaying('Lecture : ' + current.title);
+          } else if (event.data === window.YT.PlayerState.PAUSED) {
+            setNowPlaying('Lecture en pause.');
+          } else if (event.data === window.YT.PlayerState.CUED) {
+            setNowPlaying('Appuie sur Lecture / pause pour commencer.');
+          }
           if (event.data === window.YT.PlayerState.ENDED) {
             playNext();
           }

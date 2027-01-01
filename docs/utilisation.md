@@ -47,6 +47,7 @@ L’application utilise la Media Session API en meilleur effort pour afficher le
 - Playlists privées réservées à leur propriétaire.
 - Playlists publiques visibles dans l’annuaire et partageables par lien.
 - Lecture dans l’ordre de la playlist ou en mode aléatoire sans répétition immédiate.
+- Lecture automatique de la piste initiale à l’ouverture d’une playlist si le navigateur l’autorise ; sinon, le bouton « Lecture / pause » reste disponible.
 - Passage à la vidéo suivante piloté par l’API YouTube IFrame, sans rechargement de page.
 - Métadonnées et commandes Media Session en meilleur effort sur les navigateurs compatibles.
 - Recherche YouTube en texte brut avec cartes de résultats, lecture directe et ajout à la playlist.

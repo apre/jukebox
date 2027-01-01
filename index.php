@@ -73,7 +73,7 @@ render_header($playlist ? $playlist['nom'] : ($user ? 'Tes playlists' : 'Playlis
         </div>
       <?php endif; ?>
     </div>
-    <p id="now-playing" class="now-playing" aria-live="polite"><?= $tracks ? 'Appuie sur Lecture / pause pour commencer.' : 'La playlist est vide.' ?></p>
+    <p id="now-playing" class="now-playing" aria-live="polite"><?= $tracks ? 'Lecture automatique si ton navigateur l’autorise.' : 'La playlist est vide.' ?></p>
   </section>
 
   <?php if ($is_owner): ?>
