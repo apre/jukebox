@@ -1045,26 +1045,39 @@
 
   function initShare() {
     const button = document.getElementById('copy-share');
-    const input = document.getElementById('share-url');
-    if (!button || !input) {
+    const label = button ? button.querySelector('.share-button-label') : null;
+    if (!button || !label) {
       return;
     }
+    let resetTimer = null;
     button.addEventListener('click', async function () {
-      input.value = new URL('index.php?session=' + encodeURIComponent(input.dataset.hash), window.location.href).href;
-      input.focus();
-      input.select();
+      const url = new URL('index.php?session=' + encodeURIComponent(button.dataset.hash), window.location.href).href;
       try {
         if (navigator.clipboard && navigator.clipboard.writeText) {
-          await navigator.clipboard.writeText(input.value);
-        } else if (!document.execCommand('copy')) {
-          throw new Error('Copie impossible');
+          await navigator.clipboard.writeText(url);
+        } else {
+          const input = document.createElement('textarea');
+          input.value = url;
+          input.setAttribute('readonly', '');
+          input.style.position = 'fixed';
+          input.style.opacity = '0';
+          document.body.appendChild(input);
+          input.select();
+          const copied = document.execCommand('copy');
+          input.remove();
+          if (!copied) {
+            throw new Error('Copie impossible');
+          }
         }
-        button.textContent = 'Lien copié';
+        label.textContent = 'Lien copié';
       } catch (error) {
-        button.textContent = 'Lien sélectionné';
+        label.textContent = 'Copie impossible';
       }
-      window.setTimeout(function () {
-        button.textContent = 'Copier le lien';
+      if (resetTimer) {
+        window.clearTimeout(resetTimer);
+      }
+      resetTimer = window.setTimeout(function () {
+        label.textContent = 'Partager';
       }, 2000);
     });
   }

@@ -86,9 +86,9 @@ Tant que les clés étrangères ne sont pas ajoutées, l’application supprime 
 ## Utilisation
 
 - Une playlist **privée** n’est visible que par son propriétaire connecté.
-- Une playlist **publique** est visible par tous et affiche un bouton de copie de son lien.
+- Une playlist **publique** est visible par tous ; son propriétaire peut copier son lien avec le bouton « Partager » sous le lecteur.
 - Pour créer une playlist, le propriétaire utilise « + Nouvelle playlist » dans le header.
-- Le bouton « Ajouter / rechercher », placé après les modes de lecture, affiche ou masque les formulaires d’ajout par URL et de recherche YouTube. Les actions de visibilité et de suppression se trouvent dans la barre du lecteur, après ce bouton. Le masquer arrête aussi la lecture directe.
+- Le bouton « Ajouter », placé après les modes de lecture, affiche ou masque les formulaires d’ajout par URL et de recherche YouTube. Pour une playlist publique, « Partager » copie son lien. Les actions de visibilité et de suppression se trouvent dans la même barre sous le lecteur. Masquer la recherche arrête aussi la lecture directe.
 - Le propriétaire ajoute une URL YouTube classique, courte, `shorts`, `live` ou `embed`.
 - Pour découvrir un titre, le propriétaire saisit du texte dans « Rechercher sur YouTube » puis valide avec Entrée ou le bouton. Chaque carte propose « Lire » pour une lecture directe sans modifier la playlist, ou « Ajouter » pour l’ajouter à la fin. Le bouton « Fermer » arrête la lecture directe.
 - Le mode de lecture choisi est mémorisé localement pour chaque playlist.

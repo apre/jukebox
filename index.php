@@ -42,37 +42,30 @@ render_header($playlist ? $playlist['nom'] : ($user ? 'Tes playlists' : 'Playlis
     <span class="visibility <?= (int) $playlist['public'] === 1 ? 'visibility-public' : 'visibility-private' ?>"><?= (int) $playlist['public'] === 1 ? 'Publique' : 'Privée' ?></span>
   </div>
 
-  <?php if ($is_owner): ?>
-    <?php if ((int) $playlist['public'] === 1): ?>
-      <section class="share-box">
-        <label for="share-url">Lien public à partager</label>
-        <div class="share-controls">
-          <input id="share-url" type="text" readonly value="index.php?session=<?= e(rawurlencode($hash)) ?>" data-hash="<?= e($hash) ?>">
-          <button id="copy-share" class="button button-secondary" type="button">Copier le lien</button>
-        </div>
-      </section>
-    <?php endif; ?>
-
-  <?php endif; ?>
-
   <section class="player-section" aria-label="Lecteur vidéo">
     <?php if ($tracks): ?>
       <div class="player-frame"><div id="youtube-player"></div></div>
     <?php else: ?>
       <div class="player-frame player-empty">Ajoute une vidéo pour lancer la lecture.</div>
     <?php endif; ?>
-    <div class="player-toolbar">
-      <button id="play-toggle" class="button" type="button" <?= $tracks ? '' : 'disabled' ?>>Lecture / pause</button>
-      <button id="next-track" class="button button-secondary" type="button" <?= $tracks ? '' : 'disabled' ?>>Vidéo suivante</button>
+    <div class="player-toolbar<?= $is_owner && (int) $playlist['public'] === 1 ? ' has-share' : '' ?>">
+      <button id="play-toggle" class="button button-small" type="button" <?= $tracks ? '' : 'disabled' ?>>Lecture / pause</button>
+      <button id="next-track" class="button button-secondary button-small" type="button" <?= $tracks ? '' : 'disabled' ?>>Vidéo suivante</button>
       <div class="mode-switch" role="group" aria-label="Mode de lecture">
         <button class="mode-button active" type="button" data-mode="sequential" aria-pressed="true" <?= $tracks ? '' : 'disabled' ?>>Dans l’ordre</button>
         <button class="mode-button" type="button" data-mode="random" aria-pressed="false" <?= $tracks ? '' : 'disabled' ?>>Aléatoire</button>
       </div>
       <?php if ($is_owner): ?>
-        <button id="discovery-toggle" class="button button-secondary button-small" type="button" aria-expanded="false" aria-controls="discovery-panel">
+        <button id="discovery-toggle" class="button button-secondary button-small" type="button" aria-label="Ajouter / rechercher" title="Ajouter / rechercher" aria-expanded="false" aria-controls="discovery-panel">
           <svg class="button-icon" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-          <span>Ajouter / rechercher</span>
+          <span>Ajouter</span>
         </button>
+        <?php if ((int) $playlist['public'] === 1): ?>
+          <button id="copy-share" class="button button-secondary button-small share-button" type="button" data-hash="<?= e($hash) ?>">
+            <svg class="button-icon" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="12" cy="3" r="2" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="4" cy="8" r="2" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="12" cy="13" r="2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="m5.8 7.1 4.4-3.2M5.8 8.9l4.4 3.2" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
+            <span class="share-button-label">Partager</span>
+          </button>
+        <?php endif; ?>
         <div class="management-actions">
           <form method="post" action="tr_visibility.php">
             <?= csrf_field() ?>
@@ -83,7 +76,7 @@ render_header($playlist ? $playlist['nom'] : ($user ? 'Tes playlists' : 'Playlis
           <form method="post" action="tr_del_session.php" data-confirm="Supprimer définitivement cette playlist et toutes ses vidéos ?">
             <?= csrf_field() ?>
             <input type="hidden" name="session" value="<?= e($hash) ?>">
-            <button class="button button-danger button-small" type="submit">Supprimer la playlist</button>
+            <button class="button button-danger button-small" type="submit" aria-label="Supprimer la playlist" title="Supprimer la playlist">Supprimer</button>
           </form>
         </div>
       <?php endif; ?>
@@ -129,22 +122,22 @@ render_header($playlist ? $playlist['nom'] : ($user ? 'Tes playlists' : 'Playlis
   <?php endif; ?>
 
   <section class="tracks-section">
-    <div class="section-heading">
-      <div>
+    <div class="tracks-tools">
+      <div class="section-heading">
         <h2>Rechercher</h2>
       </div>
-    </div>
-    <?php if ($tracks): ?>
-      <div class="track-search">
-        <label class="sr-only" for="track-search-input">Rechercher dans cette playlist</label>
-        <div class="track-search-controls">
-          <input type="search" id="track-search-input" placeholder="Titre ou artiste…" autocomplete="off" role="combobox" aria-autocomplete="list" aria-haspopup="listbox" aria-expanded="false" aria-controls="track-search-results">
-          <button type="button" id="track-search-clear" class="button button-quiet">Effacer</button>
-          <div id="track-search-results" class="track-search-results" role="listbox" hidden></div>
+      <?php if ($tracks): ?>
+        <div class="track-search">
+          <label class="sr-only" for="track-search-input">Rechercher dans cette playlist</label>
+          <div class="track-search-controls">
+            <input type="search" id="track-search-input" placeholder="Titre ou artiste…" autocomplete="off" role="combobox" aria-autocomplete="list" aria-haspopup="listbox" aria-expanded="false" aria-controls="track-search-results">
+            <button type="button" id="track-search-clear" class="button button-quiet">Effacer</button>
+            <div id="track-search-results" class="track-search-results" role="listbox" hidden></div>
+          </div>
+          <p id="track-search-count" class="muted" aria-live="polite"></p>
         </div>
-        <p id="track-search-count" class="muted" aria-live="polite"></p>
-      </div>
-    <?php endif; ?>
+      <?php endif; ?>
+    </div>
     <p id="reorder-status" class="muted" aria-live="polite"></p>
     <?php if ($tracks): ?>
       <ol id="track-list" class="track-list">

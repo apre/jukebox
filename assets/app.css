@@ -312,7 +312,6 @@ main.container {
 }
 
 .panel,
-.share-box,
 .auth-card,
 .empty-state {
   margin-block: 1.25rem;
@@ -368,7 +367,6 @@ main.container {
 
 .management-bar,
 .player-toolbar,
-.share-controls,
 .inline-form {
   display: flex;
   align-items: center;
@@ -385,24 +383,10 @@ main.container {
   margin: 0;
 }
 
-.share-box label,
 .stack-form label {
   display: grid;
   gap: 0.4rem;
   font-weight: 700;
-}
-
-.share-box > label {
-  margin-bottom: 0.5rem;
-}
-
-.share-controls {
-  flex-wrap: nowrap;
-}
-
-.share-controls input {
-  min-width: 0;
-  flex: 1;
 }
 
 input[type="text"],
@@ -696,24 +680,29 @@ input[readonly] {
 }
 
 .player-toolbar {
-  margin-top: 1rem;
+  gap: 0.4rem;
+  margin-top: 0.75rem;
+}
+
+.player-toolbar .button {
+  padding-inline: 0.55rem;
+  font-size: 0.85rem;
+  white-space: nowrap;
 }
 
 .management-actions {
   max-width: 100%;
   display: flex;
-  flex: none;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.4rem;
+  margin-left: auto;
 }
 
 .management-actions form {
   min-width: 0;
   margin: 0;
-}
-
-.management-actions .button {
-  white-space: normal;
 }
 
 .mode-switch {
@@ -725,11 +714,12 @@ input[readonly] {
 }
 
 .mode-button {
-  min-height: 2.75rem;
-  padding: 0.65rem 1rem;
+  min-height: 2.5rem;
+  padding: 0.5rem 0.55rem;
   border: 0;
   background: transparent;
   color: var(--muted);
+  font-size: 0.85rem;
   font-weight: 700;
   cursor: pointer;
 }
@@ -747,7 +737,7 @@ input[readonly] {
   min-width: 0;
   max-width: 100%;
   min-height: 1.5rem;
-  margin: 0.75rem 0 0;
+  margin: 0.5rem 0 0;
   color: var(--muted);
   white-space: normal;
 }
@@ -757,6 +747,29 @@ input[readonly] {
 .playlist-section {
   min-width: 0;
   max-width: 100%;
+}
+
+.tracks-section {
+  margin-top: 1rem;
+}
+
+.tracks-tools {
+  min-width: 0;
+  max-width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.tracks-tools .section-heading {
+  flex: none;
+}
+
+.tracks-tools h2 {
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.2;
 }
 
 .track-list {
@@ -928,6 +941,12 @@ input[readonly] {
   margin-bottom: 0.75rem;
 }
 
+.tracks-tools .track-search {
+  max-width: none;
+  flex: 1;
+  margin-bottom: 0;
+}
+
 .track-search > label {
   display: block;
   margin-bottom: 0.4rem;
@@ -938,18 +957,23 @@ input[readonly] {
   position: relative;
   max-width: 100%;
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   gap: 0.5rem;
 }
 
 .track-search-controls .button {
+  min-height: 2.5rem;
   flex: none;
+  padding: 0.5rem 0.65rem;
+  font-size: 0.9rem;
 }
 
 .track-search-controls input {
   min-width: 0;
+  min-height: 2.5rem;
   flex: 1;
+  padding: 0.5rem 0.7rem;
 }
 
 .track-search-results {
@@ -1013,6 +1037,11 @@ input[readonly] {
   min-height: 1.5rem;
   margin: 0.4rem 0;
   font-size: 0.9rem;
+}
+
+#track-search-count:empty,
+#reorder-status:empty {
+  display: none;
 }
 
 #reorder-status[data-state="success"] {
@@ -1199,8 +1228,15 @@ input[readonly] {
     flex-direction: column;
   }
 
+  .tracks-tools {
+    gap: 0.5rem;
+  }
+
+  .tracks-tools h2 {
+    font-size: 0.9rem;
+  }
+
   .inline-form,
-  .share-controls,
   .add-track-form {
     align-items: stretch;
     flex-direction: column;
@@ -1208,7 +1244,6 @@ input[readonly] {
   }
 
   .inline-form .button,
-  .share-controls .button,
   .add-track-form .button {
     width: 100%;
   }
@@ -1223,29 +1258,57 @@ input[readonly] {
     width: 100%;
   }
 
-  .management-actions {
-    width: 100%;
-    flex-wrap: wrap;
-  }
-
-  .management-actions form {
-    flex: 1 1 9rem;
-  }
-
-  .management-actions .button {
-    width: 100%;
+  .player-toolbar {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: stretch;
   }
 
   .player-toolbar > .button {
-    flex: 1;
+    width: 100%;
+    min-width: 0;
   }
 
   .mode-switch {
+    grid-column: 1 / -1;
     width: 100%;
   }
 
   .mode-button {
+    min-width: 0;
     flex: 1;
+    padding-inline: 0.45rem;
+  }
+
+  #discovery-toggle {
+    grid-column: 1 / -1;
+  }
+
+  .player-toolbar.has-share #discovery-toggle {
+    grid-column: auto;
+  }
+
+  .player-toolbar.has-share #discovery-toggle span {
+    display: none;
+  }
+
+  .management-actions {
+    grid-column: 1 / -1;
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    margin-left: 0;
+  }
+
+  .management-actions form {
+    min-width: 0;
+  }
+
+  .management-actions .button {
+    width: 100%;
+    min-width: 0;
+    padding-inline: 0.45rem;
+    font-size: 0.8rem;
   }
 
   .track-item {
