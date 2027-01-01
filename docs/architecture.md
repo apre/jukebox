@@ -133,7 +133,8 @@ Le schéma montre `jb devices`. **`jb pair` est plus simple** : il affiche un QR
 - **YouTube prend le relais** tant que le navigateur n’est pas autorisé, ou si un fichier ne peut pas être lu. Un message dit pourquoi.
 - Le navigateur s’enregistre en ouvrant une playlist qui a au moins un fichier. Jamais autorisé, il est oublié après 30 jours.
 - Il garde sa clé privée, non extractible, dans IndexedDB, à part pour chaque compte. La clé du compte n’est pas gardée : après une déconnexion, plus rien n’est lisible.
-- **Les fichiers déjà lus sont gardés, chiffrés, dans la Cache API** (`audio-1|…`, un cache par compte) : ils ne sont pas téléchargés de nouveau. Une ligne sous le lecteur donne leur nombre et leur place, avec un bouton « Vider » ; un point marque les titres gardés. Les fichiers supprimés ou remplacés sur le site en sont retirés à l’ouverture d’une playlist. Si la place manque, les plus anciens partent d’abord. Le navigateur peut aussi les effacer de lui-même.
+- **Les fichiers déjà lus sont gardés, chiffrés, dans la Cache API** (`audio-1|…`, un cache par compte) : ils ne sont pas téléchargés de nouveau. Une ligne sous le lecteur donne leur nombre et leur place, avec un bouton « Vider » ; un point marque les titres gardés. Les réglages montrent la même chose, même si la lecture de ces fichiers est désactivée. Les fichiers supprimés ou remplacés sur le site en sont retirés à l’ouverture d’une playlist. Si la place manque, les plus anciens partent d’abord. Le navigateur peut aussi les effacer de lui-même.
+- Pendant la lecture, le fichier du titre suivant est téléchargé en avance, sauf si le navigateur économise les données. En aléatoire, ce titre est donc tiré au sort dès le début du précédent.
 - Ce cache n’est pas encore une lecture hors connexion : la page et la clé viennent toujours du site.
 - Après `jb reset`, chaque navigateur est à autoriser de nouveau, avec le même id.
 - **HTTPS obligatoire**, sauf sur `localhost` : sans lui, le navigateur n’a pas WebCrypto. L’adresse `http://…` donnée par `make run` au téléphone lit donc toujours YouTube.
@@ -149,6 +150,7 @@ Le schéma montre `jb devices`. **`jb pair` est plus simple** : il affiche un QR
 | `audio.php` | Envoie un fichier chiffré à son propriétaire |
 | `tr_offline.php` | Enregistre un navigateur et lui remet sa clé |
 | `pair.php`, `assets/pair.js` | Autorise un navigateur avec le lien de `jb pair` |
+| `assets/device.js` | Réglages : autorisation et cache de ce navigateur |
 | `assets/password.js` | Connexion et changement de mot de passe, quand il ouvre les fichiers |
 | `cli/qr.mjs` | QR code dans le terminal |
 | `assets/storage.js` | Clés du navigateur, téléchargement et déchiffrement ; le lecteur est dans `assets/app.js` |

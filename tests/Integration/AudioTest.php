@@ -421,6 +421,7 @@ final class AudioTest extends IntegrationTestCase
         $alice = $this->createUser('alice');
         $browser = $this->login('alice');
         self::assertStringNotContainsString('audio_source', $browser->get('settings.php')->body);
+        self::assertStringNotContainsString('device-audio', $browser->get('settings.php')->body);
 
         self::execute('UPDATE users SET offline_audio = 1 WHERE id = ?', [$alice]);
         $playlist = $this->createPlaylist($alice, false, ['Un']);
@@ -433,6 +434,7 @@ final class AudioTest extends IntegrationTestCase
 
         $browser->post('tr_settings.php', ['action' => 'preferences', 'audio_source' => 'youtube']);
         self::assertStringContainsString($box . '>', $browser->get('settings.php')->body);
+        self::assertStringContainsString('id="device-audio"', $browser->get('settings.php')->body, 'Le cache reste visible si la case est décochée.');
         $body = $browser->get($page)->body;
         self::assertStringNotContainsString('"audio":', $body);
         self::assertStringNotContainsString('"storage":', $body);

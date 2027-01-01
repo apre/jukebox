@@ -4,6 +4,7 @@
   const config = window.JUKEBOX || null;
   let tracks = config && Array.isArray(config.tracks) ? config.tracks.slice() : [];
   let currentIndex = -1;
+  let drawnIndex = null; // en aléatoire : piste suivante déjà tirée, pour la préparer
   let player = null;
   let playerReady = false;
   let playWhenReady = false;
@@ -118,6 +119,27 @@
     return index;
   }
 
+  /** Piste qui suivra, ou -1 à la fin de la playlist. */
+  function nextIndex() {
+    if (mode !== 'random') {
+      return currentIndex < tracks.length - 1 ? currentIndex + 1 : -1;
+    }
+    if (drawnIndex === null || drawnIndex >= tracks.length) {
+      drawnIndex = randomIndex(currentIndex);
+    }
+    return drawnIndex;
+  }
+
+  /** Télécharge en avance le fichier de la piste suivante, pendant la lecture seulement. */
+  function prepareNext() {
+    const isSaving = navigator.connection && navigator.connection.saveData;
+    if (!storage.session || !storage.session.isReady() || isSaving || !isPlaying()) {
+      return;
+    }
+    const next = tracks[nextIndex()];
+    storage.session.prepare(next && next.audio ? next.audio : null);
+  }
+
   function updateModeButtons() {
     document.querySelectorAll('[data-mode]').forEach(function (button) {
       const active = button.dataset.mode === mode;
@@ -174,8 +196,10 @@
     currentIndex = activeId === null ? 0 : tracks.findIndex(function (track) {
       return track.id === activeId;
     });
+    drawnIndex = null;
     updatePositions();
     updateTrackUI();
+    prepareNext();
   }
 
   function playIndex(index, autoplay) {
@@ -183,6 +207,7 @@
       return;
     }
     currentIndex = index;
+    drawnIndex = null;
     const track = tracks[index];
     if (canUseStorage(track)) {
       playFromStorage(track, autoplay !== false);
@@ -358,6 +383,8 @@
         }
       });
     });
+    // « playing » et non « play » : le fichier en cours est arrivé, la connexion est libre.
+    audio.addEventListener('playing', prepareNext);
     audio.addEventListener('error', function () {
       // Sans adresse, l’erreur vient d’un fichier déjà quitté.
       if (source === 'storage' && storage.url) {
@@ -480,10 +507,9 @@
     if (!tracks.length) {
       return;
     }
-    if (mode === 'random') {
-      playIndex(randomIndex(currentIndex), true);
-    } else if (currentIndex < tracks.length - 1) {
-      playIndex(currentIndex + 1, true);
+    const index = nextIndex();
+    if (index >= 0) {
+      playIndex(index, true);
     } else {
       setNowPlaying('Fin de la playlist.');
     }
@@ -522,6 +548,9 @@
             return;
           }
           updateMediaPlaybackState(event.data);
+          if (event.data === window.YT.PlayerState.PLAYING) {
+            prepareNext();
+          }
           if (event.data === window.YT.PlayerState.ENDED) {
             playNext();
           }
@@ -585,7 +614,9 @@
     } catch (error) {
       setNowPlaying('Le mode ne pourra pas être mémorisé sur ce navigateur.');
     }
+    drawnIndex = null;
     updateModeButtons();
+    prepareNext();
     setNowPlaying(mode === 'random' ? 'Mode aléatoire activé.' : 'Lecture dans l’ordre de la playlist.');
   }
 

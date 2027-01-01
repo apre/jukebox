@@ -58,6 +58,20 @@ render_header('Réglages', $user);
   </form>
 </section>
 
+<?php if (is_audio_allowed($user)): ?>
+  <section id="device-audio" class="panel" aria-labelledby="device-title" data-account="<?= (int) $user['id'] ?>" data-csrf="<?= e(csrf_token()) ?>" data-module="<?= e(asset('assets/storage.js')) ?>">
+    <h2 id="device-title">Fichiers audio sur cet appareil</h2>
+    <p class="muted">Les titres écoutés sont gardés ici, chiffrés, pour ne pas être téléchargés de nouveau. Chaque navigateur a les siens.</p>
+    <dl class="key-list device-list">
+      <div><dt>Navigateur</dt><dd><span id="device-access">…</span> <a id="device-pair" href="pair.php" hidden>L’autoriser</a></dd></div>
+      <div><dt>Fichiers gardés</dt><dd id="device-files">…</dd></div>
+      <div><dt>Place disponible</dt><dd id="device-free">…</dd></div>
+    </dl>
+    <button id="device-clear" class="button button-secondary button-small" type="button" hidden>Vider le cache</button>
+  </section>
+  <script type="module" src="<?= e(asset('assets/device.js')) ?>"></script>
+<?php endif; ?>
+
 <section class="panel install-panel" aria-labelledby="install-title">
   <h2 id="install-title">Application</h2>
   <p class="muted">Installe Jukebox sur ton téléphone ou ton ordinateur : il s’ouvre en plein écran, depuis sa propre icône.</p>

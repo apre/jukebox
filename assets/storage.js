@@ -113,6 +113,8 @@ export function openStorage(options) {
   // Pas de préfixe « jukebox- » : sw.js supprime les anciens caches qui le portent.
   const cacheName = 'audio-1|' + slot;
   let isPruned = false;
+  let total = null; // fichiers du compte sur le site, connu après pruneCache()
+  let prepared = null; // titre suivant, demandé en avance : { id, controller, file }
   let accountKey = null;
   let deviceId = null;
   let publicKey = '';
@@ -247,6 +249,7 @@ export function openStorage(options) {
   async function pruneCache(cache) {
     const answer = await ask({ action: 'files' });
     const known = new Set(answer.files.map(fileUrl));
+    total = known.size;
     for (const request of await cache.keys()) {
       if (!known.has(request.url)) {
         await cache.delete(request);
@@ -260,6 +263,32 @@ export function openStorage(options) {
       throw new Error(response.status === 404 ? 'fichier supprimé ou remplacé, recharge la page' : 'le site répond ' + response.status);
     }
     return new Uint8Array(await response.arrayBuffer());
+  }
+
+  function cancelPrepared() {
+    if (prepared) {
+      prepared.controller.abort();
+      prepared = null;
+    }
+  }
+
+  /** Fichier demandé en avance, même encore en chemin ; null s’il n’y en a pas, ou s’il n’est pas arrivé. */
+  async function takePrepared(id, signal) {
+    if (!prepared || prepared.id !== id) {
+      cancelPrepared(); // un autre titre a été choisi : lui laisse la connexion
+      return null;
+    }
+    const taken = prepared;
+    prepared = null;
+    const stop = function () { taken.controller.abort(); };
+    signal.addEventListener('abort', stop);
+    try {
+      return await taken.file;
+    } catch (error) {
+      return null;
+    } finally {
+      signal.removeEventListener('abort', stop);
+    }
   }
 
   function toBlob(audio) {
@@ -293,7 +322,7 @@ export function openStorage(options) {
     deviceId: function () { return deviceId; },
     /** Renvoie l’audio en clair, dans un Blob. */
     load: async function (id, code, signal) {
-      const kept = await readCache(id);
+      const kept = await takePrepared(id, signal) || await readCache(id);
       if (kept) {
         try {
           return toBlob(await decryptTrack(accountKey, id, code, kept));
@@ -311,7 +340,42 @@ export function openStorage(options) {
       writeCache(id, file); // sans attendre : la lecture commence
       return toBlob(audio);
     },
-    /** { has(id), size } : fichiers gardés pour ce compte, toutes playlists confondues ; null si le navigateur refuse. */
+    /** Télécharge en avance le titre suivant ; id null : plus rien à préparer. Sans bruit en cas d’échec. */
+    prepare: function (id) {
+      if (prepared && prepared.id === id) {
+        return;
+      }
+      cancelPrepared();
+      if (!id) {
+        return;
+      }
+      const controller = new AbortController();
+      const next = { id: id, controller: controller };
+      next.file = readCache(id).then(async function (kept) {
+        if (kept) {
+          return kept;
+        }
+        const file = await download(id, controller.signal);
+        writeCache(id, file);
+        return file;
+      });
+      prepared = next;
+      next.file.catch(function () {
+        if (prepared === next) {
+          prepared = null; // nouvel essai au moment de le lire
+        }
+      });
+    },
+    /** Ce navigateur est-il déjà autorisé ? Ne l’enregistre pas s’il est inconnu. */
+    isAuthorized: async function () {
+      const device = await withDevices('readonly', function (store) { return store.get(slot); });
+      const answer = device && device.id ? await ask({ action: 'device', id: device.id }) : null;
+      return Boolean(answer && answer.wrapped_key);
+    },
+    /**
+     * { has(id), count, total, size } : fichiers gardés pour ce compte, toutes playlists confondues, et
+     * nombre de fichiers sur le site (null s’il ne répond pas). null si le navigateur refuse le cache.
+     */
     cacheState: async function () {
       try {
         const cache = await caches.open(cacheName);
@@ -327,6 +391,8 @@ export function openStorage(options) {
         const urls = new Set(requests.map(function (request) { return request.url; }));
         return {
           has: function (id) { return urls.has(fileUrl(id)); },
+          count: urls.size,
+          total: total,
           size: sizes.reduce(function (total, size) { return total + size; }, 0)
         };
       } catch (error) {
