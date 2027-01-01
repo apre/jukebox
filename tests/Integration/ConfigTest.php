@@ -18,15 +18,16 @@ final class ConfigTest extends TestCase
         $this->parent = sys_get_temp_dir() . '/jukebox-config-' . bin2hex(random_bytes(6));
         $this->root = $this->parent . '/site';
         mkdir($this->root . '/bin', 0700, true);
-        mkdir($this->root . '/database');
-        foreach (['connect_inc.php', 'app.php', 'bin/admin.php', 'database/schema.sqlite.sql'] as $file) {
+        mkdir($this->root . '/database/migrations', 0700, true);
+        $migrations = array_map(static fn (string $path): string => 'database/migrations/' . basename($path), glob($source . '/database/migrations/*.sqlite.sql'));
+        foreach (['connect_inc.php', 'migrations.php', 'accounts.php', 'app.php', 'bin/admin.php', ...$migrations] as $file) {
             copy($source . '/' . $file, $this->root . '/' . $file);
         }
     }
 
     protected function tearDown(): void
     {
-        foreach ([$this->root . '/bin', $this->root . '/database', $this->root, $this->parent] as $directory) {
+        foreach ([$this->root . '/bin', $this->root . '/database/migrations', $this->root . '/database', $this->root, $this->parent] as $directory) {
             foreach (array_diff(scandir($directory), ['.', '..']) as $file) {
                 unlink($directory . '/' . $file);
             }

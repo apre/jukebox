@@ -263,27 +263,70 @@
     if (!config || !config.playlistHash) {
       return;
     }
+    // Préférence du compte ; un choix fait sur cette playlist reste prioritaire.
+    mode = document.documentElement.dataset.playMode === 'random' ? 'random' : 'sequential';
     try {
       const saved = window.localStorage.getItem('jukebox-mode-' + config.playlistHash);
       if (saved === 'sequential' || saved === 'random') {
         mode = saved;
       }
     } catch (error) {
-      mode = 'sequential';
+      return;
     }
+  }
+
+  function setMode(value) {
+    mode = value === 'random' ? 'random' : 'sequential';
+    try {
+      window.localStorage.setItem('jukebox-mode-' + config.playlistHash, mode);
+    } catch (error) {
+      setNowPlaying('Le mode ne pourra pas être mémorisé sur ce navigateur.');
+    }
+    updateModeButtons();
+    setNowPlaying(mode === 'random' ? 'Mode aléatoire activé.' : 'Lecture dans l’ordre de la playlist.');
+  }
+
+  function togglePlayback() {
+    if (!tracks.length) {
+      return;
+    }
+    if (!playerReady || !player) {
+      playWhenReady = true;
+      return;
+    }
+    if (player.getPlayerState() === window.YT.PlayerState.PLAYING) {
+      player.pauseVideo();
+    } else {
+      player.playVideo();
+    }
+  }
+
+  /** Commandes du lecteur pour assets/terminal.js. */
+  function exposePlayer() {
+    window.JukeboxPlayer = {
+      tracks: function () { return tracks.slice(); },
+      index: function () { return currentIndex; },
+      mode: function () { return mode; },
+      setMode: setMode,
+      play: function (index) { playIndex(index, true); },
+      toggle: togglePlayback,
+      next: playNext,
+      previous: function () { playIndex(currentIndex - 1, true); },
+      progress: function () {
+        const ready = playerReady && player && player.getDuration;
+        return {
+          playing: Boolean(ready && player.getPlayerState() === window.YT.PlayerState.PLAYING),
+          current: ready ? player.getCurrentTime() || 0 : 0,
+          duration: ready ? player.getDuration() || 0 : 0
+        };
+      }
+    };
   }
 
   function bindPlayerControls() {
     document.querySelectorAll('[data-mode]').forEach(function (button) {
       button.addEventListener('click', function () {
-        mode = button.dataset.mode === 'random' ? 'random' : 'sequential';
-        try {
-          window.localStorage.setItem('jukebox-mode-' + config.playlistHash, mode);
-        } catch (error) {
-          setNowPlaying('Le mode ne pourra pas être mémorisé sur ce navigateur.');
-        }
-        updateModeButtons();
-        setNowPlaying(mode === 'random' ? 'Mode aléatoire activé.' : 'Lecture dans l’ordre de la playlist.');
+        setMode(button.dataset.mode);
       });
     });
 
@@ -299,20 +342,7 @@
 
     const toggle = document.getElementById('play-toggle');
     if (toggle) {
-      toggle.addEventListener('click', function () {
-        if (!tracks.length) {
-          return;
-        }
-        if (!playerReady || !player) {
-          playWhenReady = true;
-          return;
-        }
-        if (player.getPlayerState() === window.YT.PlayerState.PLAYING) {
-          player.pauseVideo();
-        } else {
-          player.playVideo();
-        }
-      });
+      toggle.addEventListener('click', togglePlayback);
     }
 
     const next = document.getElementById('next-track');
@@ -777,6 +807,46 @@
     }
 
     let controller = null;
+    const bulkForm = document.getElementById('youtube-bulk-form');
+    const bulkAll = document.getElementById('youtube-bulk-all');
+    const bulkSubmit = document.getElementById('youtube-bulk-submit');
+
+    // Les cases sont dans les cartes mais envoyées avec bulkForm, par leur attribut form.
+    function updateSelection() {
+      const boxes = Array.from(container.querySelectorAll('input[name="videos[]"]'));
+      const checked = boxes.filter(function (box) { return box.checked; }).length;
+      bulkForm.hidden = boxes.length === 0;
+      bulkAll.checked = boxes.length > 0 && checked === boxes.length;
+      bulkAll.indeterminate = checked > 0 && checked < boxes.length;
+      bulkSubmit.disabled = checked === 0;
+      bulkSubmit.textContent = 'Ajouter la sélection' + (checked ? ' (' + checked + ')' : '');
+    }
+
+    function createSelector(video) {
+      const label = document.createElement('label');
+      label.className = 'youtube-result-select';
+      label.title = 'Sélectionner';
+      const box = document.createElement('input');
+      box.type = 'checkbox';
+      box.name = 'videos[]';
+      box.value = video.id;
+      box.setAttribute('form', bulkForm.id);
+      box.setAttribute('aria-label', 'Sélectionner ' + video.title);
+      label.appendChild(box);
+      return label;
+    }
+
+    container.addEventListener('change', updateSelection);
+    bulkAll.addEventListener('change', function () {
+      container.querySelectorAll('input[name="videos[]"]').forEach(function (box) {
+        box.checked = bulkAll.checked;
+      });
+      updateSelection();
+    });
+    bulkForm.addEventListener('submit', function () {
+      bulkSubmit.disabled = true;
+      bulkSubmit.textContent = 'Ajout…';
+    });
 
     function setStatus(message, state) {
       status.textContent = message;
@@ -930,10 +1000,12 @@
         actions.appendChild(play);
         actions.appendChild(addForm);
         card.appendChild(image);
+        card.appendChild(createSelector(video));
         card.appendChild(body);
         card.appendChild(actions);
         container.appendChild(card);
       });
+      updateSelection();
       refreshTitleScrollers();
     }
 
@@ -970,6 +1042,7 @@
       form.setAttribute('aria-busy', 'true');
       setStatus('Recherche en cours…', 'saving');
       container.textContent = '';
+      updateSelection();
 
       try {
         const response = await fetch(form.action, {
@@ -1095,6 +1168,7 @@
     currentIndex = tracks.length ? (mode === 'random' ? randomIndex(-1) : 0) : -1;
     bindPlayerControls();
     setupMediaSession();
+    exposePlayer();
     updateModeButtons();
     updateTrackUI();
     if (tracks.length) {

@@ -7,6 +7,21 @@ if (current_user()) {
     redirect('index.php');
 }
 
+if (!is_registration_open()) {
+    http_response_code(403);
+    render_header('Inscriptions fermées');
+    ?>
+<section class="auth-card">
+  <p class="eyebrow">Accès sur invitation</p>
+  <h1>Les inscriptions sont fermées</h1>
+  <p class="muted">Demande un compte à l’administration du site.</p>
+  <a class="button" href="login.php">Se connecter</a>
+</section>
+    <?php
+    render_footer();
+    exit;
+}
+
 $error = null;
 $display_name = '';
 $email = '';
@@ -18,29 +33,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $password = isset($_POST['password']) ? (string) $_POST['password'] : '';
     $confirmation = isset($_POST['password_confirmation']) ? (string) $_POST['password_confirmation'] : '';
 
-    if ($display_name === '' || string_length($display_name) > 100) {
-        $error = 'Indique un nom de 1 à 100 caractères.';
-    } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL) || string_length($email) > 190) {
-        $error = 'Indique une adresse e-mail valide.';
-    } elseif (strlen($password) < 12) {
-        $error = 'Le mot de passe doit contenir au moins 12 caractères.';
-    } elseif ($password !== $confirmation) {
+    if ($password !== $confirmation) {
         $error = 'Les mots de passe ne correspondent pas.';
     } else {
+        // D’abord l’administrateur configuré : personne ne doit prendre son adresse.
+        seed_admin_quietly();
         try {
-            $hash = password_hash($password, PASSWORD_DEFAULT);
-            db_query('INSERT INTO users (email, password_hash, display_name) VALUES (?, ?, ?)', [$email, $hash, $display_name]);
-            $user_id = (int) db()->lastInsertId();
+            $user_id = create_user($email, $display_name, $password);
             session_regenerate_id(true);
             $_SESSION['user_id'] = $user_id;
             redirect('index.php');
-        } catch (PDOException $exception) {
-            // 23000 : contrainte violée, ici l’unicité de l’adresse.
-            if ((string) $exception->getCode() === '23000') {
-                $error = 'Un compte existe déjà avec cette adresse e-mail.';
-            } else {
-                throw $exception;
-            }
+        } catch (AccountError $exception) {
+            $error = $exception->getMessage();
         }
     }
 }

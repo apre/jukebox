@@ -97,6 +97,12 @@ render_header($playlist ? $playlist['nom'] : ($user ? 'Tes playlists' : 'Playlis
         <button id="youtube-search-submit" class="button button-small" type="submit">Rechercher</button>
       </form>
       <p id="youtube-search-status" class="muted" aria-live="polite"></p>
+      <form id="youtube-bulk-form" class="youtube-bulk" method="post" action="play_tr.php" hidden>
+        <?= csrf_field() ?>
+        <input type="hidden" name="session" value="<?= e($hash) ?>">
+        <label class="checkbox-label"><input id="youtube-bulk-all" type="checkbox"> Tout cocher</label>
+        <button id="youtube-bulk-submit" class="button button-small" type="submit" disabled>Ajouter la sélection</button>
+      </form>
       <div id="youtube-search-results" class="youtube-search-results"></div>
       <section id="direct-player" class="direct-player" aria-label="Lecture directe" hidden>
         <div class="direct-player-heading">
@@ -186,12 +192,21 @@ render_header($playlist ? $playlist['nom'] : ($user ? 'Tes playlists' : 'Playlis
     ], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE) ?>;
   </script>
 <?php else: ?>
+  <pre class="ascii-banner" aria-hidden="true">     _ _   _ _  _______ ____   _____  __
+    | | | | | |/ / ____| __ ) / _ \ \/ /
+ _  | | | | | ' /|  _| |  _ \| | | \  /
+| |_| | |_| | . \| |___| |_) | |_| /  \
+ \___/ \___/|_|\_\_____|____/ \___/_/\_\</pre>
   <?php if (!$user): ?>
     <section class="hero">
       <p class="eyebrow">Ton jukebox YouTube</p>
       <h1>Écoute les playlists publiques.</h1>
       <p>Connecte-toi pour créer tes propres playlists et gérer leur visibilité.</p>
-      <a class="button" href="register.php">Créer gratuitement un compte</a>
+      <?php if (is_registration_open()): ?>
+        <a class="button" href="register.php">Créer gratuitement un compte</a>
+      <?php else: ?>
+        <a class="button" href="login.php">Se connecter</a>
+      <?php endif; ?>
     </section>
   <?php endif; ?>
 

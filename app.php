@@ -1,5 +1,7 @@
 <?php
 
+require_once __DIR__ . '/accounts.php';
+
 if (session_status() === PHP_SESSION_NONE) {
     $secure = !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off';
     session_set_cookie_params([
@@ -165,7 +167,7 @@ function current_user()
     }
 
     $id = (int) $_SESSION['user_id'];
-    $user = db_query('SELECT id, email, display_name FROM users WHERE id = ? LIMIT 1', [$id])->fetch() ?: null;
+    $user = db_query('SELECT id, email, display_name, role FROM users WHERE id = ? LIMIT 1', [$id])->fetch() ?: null;
     if ($user && is_user_disabled($id)) {
         $user = null;
     }
@@ -360,7 +362,14 @@ function youtube_api_get($path, $params)
     return $data;
 }
 
-function youtube_metadata($video_id, $fetcher = null)
+const YOUTUBE_MAX_IDS = 50; // limite de videos.list
+
+/**
+ * Titre et durée de YOUTUBE_MAX_IDS vidéos au plus, en un seul appel à YouTube.
+ * Renvoie id => [title, duration], dans l’ordre demandé ; une vidéo introuvable
+ * ou incomplète est absente du résultat.
+ */
+function youtube_metadata_list($video_ids, $fetcher = null)
 {
     if ($fetcher === null) {
         $fetcher = 'youtube_api_get';
@@ -369,21 +378,24 @@ function youtube_metadata($video_id, $fetcher = null)
         throw new InvalidArgumentException('Fetch YouTube invalide.');
     }
     $data = call_user_func($fetcher, 'videos', [
-        'id' => $video_id,
+        'id' => implode(',', $video_ids),
         'part' => 'snippet,contentDetails',
     ]);
-    if (empty($data['items'][0])) {
-        throw new RuntimeException('Vidéo YouTube introuvable.');
+    $found = [];
+    foreach (isset($data['items']) && is_array($data['items']) ? $data['items'] : [] as $item) {
+        $title = isset($item['snippet']['title']) ? trim((string) $item['snippet']['title']) : '';
+        $duration = isset($item['contentDetails']['duration']) ? youtube_duration_to_seconds($item['contentDetails']['duration']) : null;
+        if (isset($item['id']) && is_string($item['id']) && $title !== '' && $duration !== null) {
+            $found[$item['id']] = ['title' => $title, 'duration' => $duration];
+        }
     }
-
-    $item = $data['items'][0];
-    $title = isset($item['snippet']['title']) ? trim((string) $item['snippet']['title']) : '';
-    $duration = isset($item['contentDetails']['duration']) ? youtube_duration_to_seconds($item['contentDetails']['duration']) : null;
-    if ($title === '' || $duration === null) {
-        throw new RuntimeException('Les métadonnées YouTube sont incomplètes.');
+    $videos = [];
+    foreach ($video_ids as $id) {
+        if (isset($found[$id])) {
+            $videos[$id] = $found[$id];
+        }
     }
-
-    return ['title' => $title, 'duration' => $duration];
+    return $videos;
 }
 
 function youtube_search_videos($query, $fetcher = null)

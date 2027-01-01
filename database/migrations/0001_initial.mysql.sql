@@ -1,6 +1,5 @@
-SET NAMES utf8mb4;
-
-CREATE TABLE `users` (
+-- Rejouable : adopte aussi une base créée avant les migrations.
+CREATE TABLE IF NOT EXISTS `users` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `email` varchar(190) NOT NULL,
   `password_hash` varchar(255) NOT NULL,
@@ -10,7 +9,7 @@ CREATE TABLE `users` (
   UNIQUE KEY `uq_users_email` (`email`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE TABLE `sessions` (
+CREATE TABLE IF NOT EXISTS `sessions` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `fk_user` int(11) NOT NULL,
   `nom` varchar(255) NOT NULL,
@@ -24,7 +23,7 @@ CREATE TABLE `sessions` (
   CONSTRAINT `fk_sessions_user` FOREIGN KEY (`fk_user`) REFERENCES `users` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE TABLE `playlist` (
+CREATE TABLE IF NOT EXISTS `playlist` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `title` varchar(255) NOT NULL,
   `yt_code` varchar(255) DEFAULT NULL,
@@ -37,7 +36,7 @@ CREATE TABLE `playlist` (
   CONSTRAINT `fk_playlist_session` FOREIGN KEY (`fk_session`) REFERENCES `sessions` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE TABLE `login_attempts` (
+CREATE TABLE IF NOT EXISTS `login_attempts` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `ip` varchar(45) NOT NULL,
   `email_hash` char(64) NOT NULL,
@@ -47,7 +46,7 @@ CREATE TABLE `login_attempts` (
   KEY `idx_login_attempts_date` (`attempted_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE TABLE `disabled_users` (
+CREATE TABLE IF NOT EXISTS `disabled_users` (
   `fk_user` int(11) NOT NULL,
   `disabled_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`fk_user`),

@@ -21,6 +21,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         header('Retry-After: ' . LOGIN_WINDOW);
         $error = 'Trop de tentatives. Réessaie dans ' . (LOGIN_WINDOW / 60) . ' minutes.';
     } else {
+        seed_admin_quietly();
         $user = db_query('SELECT id, password_hash FROM users WHERE email = ? LIMIT 1', [$email])->fetch();
 
         if ($user && password_verify($password, $user['password_hash'])) {
@@ -63,6 +64,10 @@ render_header('Connexion');
     </label>
     <button class="button" type="submit">Se connecter</button>
   </form>
-  <p class="auth-switch">Pas encore de compte ? <a href="register.php">Inscris-toi</a>.</p>
+  <?php if (is_registration_open()): ?>
+    <p class="auth-switch">Pas encore de compte ? <a href="register.php">Inscris-toi</a>.</p>
+  <?php else: ?>
+    <p class="auth-switch">Les inscriptions sont fermées : demande un compte à l’administration.</p>
+  <?php endif; ?>
 </section>
 <?php render_footer(); ?>

@@ -47,6 +47,7 @@ final class AccessTest extends IntegrationTestCase
             'changer la visibilité' => ['tr_visibility.php', ['public' => '0']],
             'supprimer la playlist' => ['tr_del_session.php', []],
             'ajouter une vidéo' => ['play_tr.php', ['url' => 'https://youtu.be/crblDrrcunQ']],
+            'ajouter une sélection' => ['play_tr.php', ['videos' => ['crblDrrcunQ', 'kDF_OSyIFTU']]],
             'supprimer une piste' => ['tr_del_playlist.php', ['id' => 'TRACK']],
             'chercher sur YouTube' => ['youtube_search.php', ['q' => 'morcheeba']],
             'réordonner' => ['tr_reorder.php', ['ids' => 'REVERSED']],
@@ -129,7 +130,7 @@ final class AccessTest extends IntegrationTestCase
 
     public static function internalFiles(): array
     {
-        $paths = ['.env.example', '/.env.example', '%2eenv.example', '.git/HEAD', 'database/schema.sql', 'database/jukebox.sqlite', 'docs/ONBOARDING.md', 'tests/bootstrap.php', 'vendor/autoload.php', 'bin/setup', 'composer.json', 'composer.lock', 'phpunit.xml', 'Makefile', 'README.md'];
+        $paths = ['.env.example', '/.env.example', '%2eenv.example', '.git/HEAD', 'database/migrations/0001_initial.sqlite.sql', 'database/jukebox.sqlite', 'docs/ONBOARDING.md', 'tests/bootstrap.php', 'vendor/autoload.php', 'bin/setup', 'composer.json', 'composer.lock', 'phpunit.xml', 'Makefile', 'README.md'];
         return array_combine($paths, array_map(fn ($path) => [$path], $paths));
     }
 

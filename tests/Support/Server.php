@@ -11,6 +11,7 @@ final class Server
 
     public readonly string $url;
     private readonly string $logFile;
+    private readonly string $mailFile;
     /** @var resource */
     private $process;
 
@@ -23,6 +24,8 @@ final class Server
     public static function environment(): array
     {
         return [
+            // Vide par défaut : ni le config.php du développeur ni ses secrets ne sont lus.
+            'JUKEBOX_CONFIG' => self::configFile(),
             'DB_DRIVER' => getenv('TEST_DB_DRIVER'),
             'DB_PATH' => (string) getenv('TEST_DB_PATH'),
             'DB_HOST' => getenv('TEST_DB_HOST'),
@@ -34,6 +37,25 @@ final class Server
         ];
     }
 
+    private static function configFile(): string
+    {
+        static $path = null;
+        if ($path === null) {
+            $path = tempnam(sys_get_temp_dir(), 'jukebox-config-');
+            register_shutdown_function(static function () use ($path): void {
+                @unlink($path);
+            });
+            file_put_contents($path, '<?php return [];');
+        }
+        return $path;
+    }
+
+    /** Remplace le config.php lu par le serveur et par bin/admin. */
+    public static function configure(array $values): void
+    {
+        file_put_contents(self::configFile(), '<?php return ' . var_export($values, true) . ';');
+    }
+
     private function __construct()
     {
         $root = dirname(__DIR__, 2);
@@ -43,11 +65,15 @@ final class Server
 
         $this->url = 'http://' . $address;
         $this->logFile = tempnam(sys_get_temp_dir(), 'jukebox-test-');
+        $this->mailFile = $this->logFile . '.mail';
         $process = proc_open(
             [
                 PHP_BINARY,
                 '-d', 'auto_prepend_file=' . __DIR__ . '/fake_youtube.php',
                 '-d', 'error_reporting=-1',
+                // Sinon configure() ne prend effet qu’après opcache.revalidate_freq (2 s).
+                '-d', 'opcache.enable=0',
+                '-d', 'sendmail_path="/bin/sh ' . __DIR__ . '/sendmail.sh"',
                 '-d', 'log_errors=1',
                 '-d', 'error_log=',
                 '-S', $address, '-t', $root, $root . '/bin/router.php',
@@ -55,7 +81,7 @@ final class Server
             [['file', '/dev/null', 'r'], ['file', $this->logFile, 'a'], ['file', $this->logFile, 'a']],
             $pipes,
             $root,
-            self::environment()
+            self::environment() + ['JUKEBOX_TEST_MAIL' => $this->mailFile]
         );
         if ($process === false) {
             throw new RuntimeException('Le serveur de test ne démarre pas.');
@@ -85,6 +111,22 @@ final class Server
         return (int) filesize($this->logFile);
     }
 
+    /** Oublie les e-mails reçus ; $broken simule une panne du serveur d’envoi. */
+    public function resetMail(bool $broken = false): void
+    {
+        @unlink($this->mailFile);
+        @unlink($this->mailFile . '.panne');
+        if ($broken) {
+            touch($this->mailFile . '.panne');
+        }
+    }
+
+    /** E-mails bruts envoyés depuis resetMail(). */
+    public function mail(): string
+    {
+        return is_file($this->mailFile) ? (string) file_get_contents($this->mailFile) : '';
+    }
+
     public function stop(): void
     {
         if (is_resource($this->process)) {
@@ -92,5 +134,6 @@ final class Server
             proc_close($this->process);
         }
         @unlink($this->logFile);
+        $this->resetMail();
     }
 }
