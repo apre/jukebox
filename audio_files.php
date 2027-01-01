@@ -1,32 +1,32 @@
 <?php
 
 /**
- * Audio hors connexion, côté site : file d’attente et fichiers chiffrés. Chargé par
- * worker.php et bin/admin. Le site ne voit jamais l’audio en clair, ni aucune clé.
+ * Audio hors connexion, côté site : fichiers chiffrés envoyés par l’utilisateur avec
+ * bin/jb. Chargé par api.php et bin/admin. Le site ne voit ni l’audio en clair, ni
+ * le nom ou l’origine du fichier, ni aucune clé.
  */
 
-const AUDIO_MAX_SIZE = 51 * 1024 * 1024; // octets ; l’audio en clair est limité à 50 Mo
+const AUDIO_MAX_SIZE = 51 * 1024 * 1024; // octets ; bin/jb limite l’audio en clair à 50 Mo
 const AUDIO_MAGIC = 'JBX1';
 const AUDIO_MIN_SIZE = 33; // en-tête (4), vecteur (12), un octet d’audio, authentification (16)
-const AUDIO_LEASE = 900; // secondes sans nouvelle avant de reprendre un titre
-const AUDIO_MAX_ATTEMPTS = 3;
+const AUDIO_ABANDONED = 3600; // secondes avant de supprimer un fichier sans titre
+const AUDIO_DEFAULT_QUOTA = 1000; // Mo par compte
 
-/** Erreurs que le conteneur peut signaler : code en base => message pour l’utilisateur. */
-const AUDIO_ERRORS = [
-    'unavailable' => 'Vidéo supprimée ou indisponible.',
-    'private' => 'Vidéo privée ou réservée aux membres.',
-    'age' => 'Vidéo limitée par âge.',
-    'region' => 'Vidéo bloquée dans ce pays.',
-    'live' => 'Les directs ne peuvent pas être gardés.',
-    'format' => 'Aucun audio compatible.',
-    'too_large' => 'Vidéo trop longue.',
-    'upload' => 'Le site a refusé le fichier.',
-    'network' => 'Problème de réseau.',
-    'timeout' => 'Préparation trop longue.',
-    'blocked' => 'YouTube bloque les téléchargements pour le moment.',
-    'interrupted' => 'Préparation interrompue.',
-    'unknown' => 'Erreur inattendue.',
-];
+function is_audio_enabled()
+{
+    return config_value('OFFLINE_AUDIO', '0') === '1';
+}
+
+/** Place accordée à chaque compte, en octets. */
+function audio_quota()
+{
+    return (int) config_value('AUDIO_QUOTA_MB', (string) AUDIO_DEFAULT_QUOTA) * 1024 * 1024;
+}
+
+function audio_used($user_id)
+{
+    return (int) db_query('SELECT COALESCE(SUM(size), 0) FROM audio_files WHERE fk_user = ?', [$user_id])->fetchColumn();
+}
 
 /** UUIDv7 : commence par l’heure, donc rangé par ordre de création. */
 function uuid7()
@@ -50,7 +50,7 @@ function audio_path($id)
     return audio_directory() . '/' . $id . '.jbx';
 }
 
-/** Fichier provisoire, propre à cet envoi : deux envois du même titre ne se mélangent pas. */
+/** Fichier provisoire, propre à cet envoi. */
 function audio_temporary_path($id)
 {
     $directory = audio_directory();
@@ -60,155 +60,117 @@ function audio_temporary_path($id)
     return $directory . '/' . $id . '.' . bin2hex(random_bytes(4)) . '.part';
 }
 
-/** @return array chemin => id du titre, fichiers provisoires compris */
-function audio_stored_files()
+function delete_audio_files($ids)
 {
-    $files = [];
-    foreach (array_merge(glob(audio_directory() . '/*.jbx') ?: [], glob(audio_directory() . '/*.part') ?: []) as $path) {
-        $files[$path] = explode('.', basename($path), 2)[0];
-    }
-    return $files;
-}
-
-function delete_audio_paths($paths)
-{
-    foreach ($paths as $path) {
-        @unlink($path); // déjà supprimé par un appel simultané : rien à faire
+    foreach ($ids as $id) {
+        @unlink(audio_path($id)); // absent : titre demandé, mais jamais reçu
     }
 }
 
-// --- File d’attente ---
-
-/** Réservations expirées, titres retirés des playlists et fichiers abandonnés. */
+/** Oublie les titres retirés de toutes les playlists de leur compte, et les fichiers sans titre. */
 function clean_audio_files()
 {
-    $expired = time() - AUDIO_LEASE;
-    db_query(
-        "UPDATE audio_files SET status = CASE WHEN attempts >= ? THEN 'failed' ELSE 'pending' END, error = 'interrupted', updated_at = ?
-        WHERE status = 'working' AND updated_at <= ?",
-        [AUDIO_MAX_ATTEMPTS, time(), $expired]
-    );
     db_query(
         'DELETE FROM audio_files WHERE NOT EXISTS (
             SELECT 1 FROM playlist p JOIN sessions s ON s.id = p.fk_session
             WHERE s.fk_user = audio_files.fk_user AND p.yt_code = audio_files.yt_code)'
     );
-
-    // Les fichiers sont listés avant les lignes : une ligne précède toujours son fichier,
-    // un dépôt en cours n’est donc jamais pris pour un abandon.
-    $files = audio_stored_files();
     $ids = array_flip(db_query('SELECT id FROM audio_files')->fetchAll(PDO::FETCH_COLUMN));
-    delete_audio_paths(array_keys(array_filter($files, function ($id, $path) use ($ids, $expired) {
-        return !isset($ids[$id]) || (substr($path, -5) === '.part' && (int) @filemtime($path) <= $expired);
-    }, ARRAY_FILTER_USE_BOTH)));
-}
-
-/** Réserve le titre en attente le plus ancien ; null s’il n’y en a pas. */
-function claim_audio_file()
-{
-    while (true) {
-        $file = db_query("SELECT id, fk_user, yt_code FROM audio_files WHERE status = 'pending' ORDER BY updated_at, id LIMIT 1")->fetch();
-        if (!$file) {
-            return null;
-        }
-        // Un autre conteneur a pu le réserver entre-temps : on passe alors au suivant.
-        $claimed = db_query(
-            "UPDATE audio_files SET status = 'working', attempts = attempts + 1, updated_at = ? WHERE id = ? AND status = 'pending'",
-            [time(), $file['id']]
-        )->rowCount();
-        if ($claimed === 1) {
-            return ['id' => $file['id'], 'user_id' => (int) $file['fk_user'], 'yt_code' => $file['yt_code']];
+    foreach (array_merge(glob(audio_directory() . '/*.jbx') ?: [], glob(audio_directory() . '/*.part') ?: []) as $path) {
+        $is_orphan = substr($path, -5) === '.part' || !isset($ids[basename($path, '.jbx')]);
+        // Le délai protège un envoi en cours, dont la ligne n’est pas encore visible ici.
+        if ($is_orphan && (int) @filemtime($path) <= time() - AUDIO_ABANDONED) {
+            @unlink($path);
         }
     }
 }
 
-function is_audio_file_working($id)
-{
-    return db_query("SELECT 1 FROM audio_files WHERE id = ? AND status = 'working'", [$id])->fetchColumn() !== false;
-}
+// --- Titres ---
 
-/** Met en place un fichier reçu en entier ; false si le titre n’est plus réservé. */
-function publish_audio_file($id, $temporary, $size)
+/** Pistes du compte avec l’état de leur audio (null : pas demandé). $all : toutes, sinon les demandées. */
+function audio_tracks($user_id, $all)
 {
-    db()->beginTransaction();
-    try {
-        $updated = db_query(
-            "UPDATE audio_files SET status = 'ready', error = NULL, size = ?, updated_at = ? WHERE id = ? AND status = 'working'",
-            [$size, time(), $id]
-        )->rowCount();
-        // Renommé dans la transaction : un titre « ready » a toujours son fichier.
-        if ($updated === 1 && !rename($temporary, audio_path($id))) {
-            throw new RuntimeException('Fichier audio impossible à mettre en place.');
-        }
-        db()->commit();
-    } catch (Throwable $exception) {
-        db()->rollBack();
-        throw $exception;
-    }
-    return $updated === 1;
+    $tracks = db_query(
+        'SELECT p.id, s.nom AS playlist, p.title, p.yt_code, a.status, a.size
+        FROM playlist p JOIN sessions s ON s.id = p.fk_session
+        LEFT JOIN audio_files a ON a.fk_user = s.fk_user AND a.yt_code = p.yt_code
+        WHERE s.fk_user = ?' . ($all ? '' : ' AND a.id IS NOT NULL') . '
+        ORDER BY s.id, p.`position`, p.id',
+        [$user_id]
+    )->fetchAll();
+    return array_map(function ($track) {
+        $track['id'] = (int) $track['id'];
+        $track['size'] = (int) $track['size'];
+        return $track;
+    }, $tracks);
 }
-
-/** Note un échec : nouvel essai si $retry et s’il en reste. false si le titre n’est plus réservé. */
-function fail_audio_file($id, $error, $retry)
-{
-    return db_query(
-        "UPDATE audio_files SET status = CASE WHEN attempts < ? THEN 'pending' ELSE 'failed' END, error = ?, updated_at = ?
-        WHERE id = ? AND status = 'working'",
-        [$retry ? AUDIO_MAX_ATTEMPTS : 0, isset(AUDIO_ERRORS[$error]) ? $error : 'unknown', time(), $id]
-    )->rowCount() === 1;
-}
-
-// --- Secret du conteneur ---
 
 /**
- * Vérifie l’empreinte du secret du conteneur. La première reçue est gardée : des fichiers
- * chiffrés avec deux secrets différents ne doivent pas se mélanger.
+ * Associe un fichier reçu en entier à une vidéo des playlists du compte. Renvoie
+ * [code HTTP, message].
  */
-function accept_audio_key($key_id)
+function publish_audio_file($user_id, $id, $code, $temporary, $size, $replace)
 {
-    $read = function () {
-        return db_query("SELECT value FROM app_settings WHERE name = 'audio_key_id'")->fetchColumn();
-    };
-    $known = $read();
-    if ($known === false) {
-        try {
-            db_query("INSERT INTO app_settings (name, value) VALUES ('audio_key_id', ?)", [$key_id]);
-            return true;
-        } catch (PDOException $exception) {
-            // 23000 : un appel simultané vient d’enregistrer la sienne.
-            if ((string) $exception->getCode() !== '23000') {
-                throw $exception;
+    $old = false;
+    db()->beginTransaction();
+    try {
+        // Verrouille le compte : deux envois simultanés ne dépassent pas le quota à eux deux.
+        db_query('UPDATE users SET offline_audio = offline_audio WHERE id = ?', [$user_id]);
+        $old = db_query('SELECT id, status, size FROM audio_files WHERE fk_user = ? AND yt_code = ?', [$user_id, $code])->fetch();
+        $result = [204, ''];
+        if ($old && $old['status'] === 'ready' && !$replace) {
+            $result = [409, 'Ce titre a déjà un fichier. Ajoute --replace pour le remplacer.'];
+        } elseif (audio_used($user_id) - ($old ? (int) $old['size'] : 0) + $size > audio_quota()) {
+            $result = [507, 'Plus assez de place : ton compte est limité à ' . (audio_quota() / 1024 / 1024) . ' Mo.'];
+        } elseif (db_query('SELECT 1 FROM audio_files WHERE id = ?', [$id])->fetchColumn() !== false) {
+            $result = [409, 'Identifiant déjà utilisé.'];
+        } else {
+            db_query('DELETE FROM audio_files WHERE fk_user = ? AND yt_code = ?', [$user_id, $code]);
+            db_query("INSERT INTO audio_files (id, fk_user, yt_code, status, size, updated_at) VALUES (?, ?, ?, 'ready', ?, ?)", [$id, $user_id, $code, $size, time()]);
+            // Renommé dans la transaction : un titre « ready » a toujours son fichier.
+            if (!rename($temporary, audio_path($id))) {
+                throw new RuntimeException('Fichier audio impossible à mettre en place.');
             }
-            $known = $read();
-        }
-    }
-    return hash_equals((string) $known, $key_id);
-}
-
-/**
- * Secret du conteneur perdu ou remplacé : oublie l’ancien, remet les titres en attente et
- * fait redemander leur clé aux appareils. Renvoie le nombre de titres à préparer de nouveau.
- */
-function reset_audio()
-{
-    $files = audio_stored_files();
-    db()->beginTransaction();
-    try {
-        db_query("DELETE FROM app_settings WHERE name = 'audio_key_id'");
-        db_query('UPDATE audio_devices SET wrapped_key = NULL');
-        $ids = db_query('SELECT id FROM audio_files')->fetchAll(PDO::FETCH_COLUMN);
-        foreach ($ids as $id) {
-            // Nouvel id : un dépôt en cours avec l’ancien secret sera refusé.
-            db_query(
-                "UPDATE audio_files SET id = ?, status = 'pending', attempts = 0, error = NULL, size = NULL, updated_at = ? WHERE id = ?",
-                [uuid7(), time(), $id]
-            );
         }
         db()->commit();
     } catch (Throwable $exception) {
         db()->rollBack();
         throw $exception;
     }
-    delete_audio_paths(array_keys($files));
-    return count($ids);
+    if ($old && $result[0] === 204) {
+        delete_audio_files([$old['id']]);
+    }
+    return $result;
+}
+
+// --- Secret de l’utilisateur ---
+
+/**
+ * Vérifie l’empreinte du secret de l’utilisateur. La première reçue est gardée : ses
+ * fichiers ne doivent pas être chiffrés avec deux secrets différents.
+ */
+function accept_audio_key($user_id, $key_id)
+{
+    db_query('UPDATE users SET audio_key_id = ? WHERE id = ? AND audio_key_id IS NULL', [$key_id, $user_id]);
+    return hash_equals((string) db_query('SELECT audio_key_id FROM users WHERE id = ?', [$user_id])->fetchColumn(), $key_id);
+}
+
+/**
+ * Secret perdu : supprime les fichiers du compte, devenus illisibles. Ses titres
+ * redeviennent « demandés », et ses téléphones sont à autoriser de nouveau.
+ */
+function reset_audio($user_id)
+{
+    db()->beginTransaction();
+    try {
+        $ids = db_query('SELECT id FROM audio_files WHERE fk_user = ?', [$user_id])->fetchAll(PDO::FETCH_COLUMN);
+        db_query('UPDATE users SET audio_key_id = NULL WHERE id = ?', [$user_id]);
+        db_query('UPDATE audio_devices SET wrapped_key = NULL WHERE fk_user = ?', [$user_id]);
+        db_query("UPDATE audio_files SET status = 'pending', size = 0, updated_at = ? WHERE fk_user = ?", [time(), $user_id]);
+        db()->commit();
+    } catch (Throwable $exception) {
+        db()->rollBack();
+        throw $exception;
+    }
+    delete_audio_files($ids);
 }

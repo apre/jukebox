@@ -1,39 +1,34 @@
-// Secret du conteneur et clés qui en découlent. Le secret ne quitte jamais son volume.
+// Secret de l’utilisateur et clés qui en découlent. Le secret ne quitte jamais son ordinateur.
 
 import { createHash, randomBytes } from 'node:crypto';
-import { linkSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 
-/** Lit le secret, ou le crée au premier démarrage. */
-export function loadSecret(path) {
+/** Lit le secret ; null s’il n’y en a pas encore. */
+export function readSecret(path) {
   let text;
   try {
     text = readFileSync(path, 'utf8');
   } catch (error) {
-    if (error.code !== 'ENOENT') {
-      throw error;
+    if (error.code === 'ENOENT') {
+      return null;
     }
-    // Écrit à part puis lié : ni fichier à moitié écrit, ni secret existant remplacé.
-    const temporary = path + '.' + process.pid + '.tmp';
-    writeFileSync(temporary, randomBytes(32).toString('hex') + '\n', { mode: 0o600, flag: 'wx', flush: true });
-    try {
-      linkSync(temporary, path);
-    } catch (linkError) {
-      if (linkError.code !== 'EEXIST') {
-        throw linkError;
-      }
-    } finally {
-      unlinkSync(temporary);
-    }
-    text = readFileSync(path, 'utf8');
+    throw error;
   }
   // Un secret abîmé n’est pas remplacé : tous les fichiers deviendraient illisibles.
   if (!/^[0-9a-f]{64}\s*$/.test(text)) {
-    throw new Error('Secret illisible dans ' + path + ' : restaure sa sauvegarde.');
+    throw new Error('Secret illisible : restaure ta sauvegarde de ' + path);
   }
   return Buffer.from(text.trim(), 'hex');
 }
 
-/** Empreinte envoyée au site, pour qu’il remarque un changement de secret. */
+/** Crée le secret, sans jamais en remplacer un. */
+export function createSecret(path) {
+  const secret = randomBytes(32);
+  writeFileSync(path, secret.toString('hex') + '\n', { mode: 0o600, flag: 'wx', flush: true });
+  return secret;
+}
+
+/** Empreinte envoyée au site, pour qu’il refuse un autre secret. */
 export function secretId(secret) {
   return createHash('sha256').update('jukebox-key-id|').update(secret).digest('hex');
 }

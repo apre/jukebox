@@ -292,7 +292,7 @@ final class AdminTest extends IntegrationTestCase
     {
         $help = $this->succeed([]);
         $source = (string) file_get_contents(dirname(__DIR__, 2) . '/bin/admin.php');
-        self::assertSame(26, preg_match_all('/^  ([a-z]+(?::[a-z]+)?)(?= )/m', $help, $matches));
+        self::assertSame(27, preg_match_all('/^  ([a-z]+(?::[a-z]+)?)(?= )/m', $help, $matches));
         foreach ($matches[1] as $name) {
             self::assertStringContainsString('function cmd_' . str_replace(':', '_', $name) . '(', $source);
             self::assertStringContainsString('Usage : bin/admin ' . $name, $this->succeed([$name, '--help']));

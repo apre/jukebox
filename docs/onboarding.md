@@ -76,7 +76,7 @@ make test
 | --- | --- |
 | `make lint` | Syntaxe PHP et JavaScript |
 | `make test-unit` | Fonctions utilitaires, sans base |
-| `make test-worker` | Conteneur audio, avec un faux `yt-dlp` |
+| `make test-cli` | Chiffrement et contrôles de `bin/jb`, sans site |
 | `make test-integration` | L'application entière : comptes, playlists, pistes et droits d'accès |
 | `make test-mysql` | Les mêmes tests d'intégration sur MariaDB (Docker). Non inclus dans `make test` |
 
@@ -111,7 +111,7 @@ Il n'y a pas de framework : chaque URL correspond à un fichier PHP à la racine
 | `youtube_search.php` | Recherche YouTube (JSON) |
 | `spotify.php`, `spotify_import.php` | Import Spotify : lecture et correspondance des titres, puis requêtes JSON par lots |
 | `bin/admin` | Administration en ligne de commande (`bin/admin.php`) : comptes, playlists, statistiques |
-| `worker.php`, `audio_files.php`, `worker/` | Audio hors connexion : API, file d'attente et conteneur. Voir [Architecture](architecture.md) |
+| `api.php`, `audio_files.php`, `bin/jb`, `cli/` | Fichiers audio de l'utilisateur : API, stockage et outil en ligne de commande. Voir [Architecture](architecture.md) et [API](api.md) |
 | `assets/` | CSS et JavaScript, sans étape de compilation : `themes.css` pour les thèmes, `terminal.js` pour la console et les raccourcis |
 | `manifest.webmanifest`, `sw.js`, `offline.html`, `assets/pwa.js` | Application installable (PWA) : description, service worker, page hors connexion, bouton d'installation |
 | `database/migrations/` | Schéma de la base, étape par étape |

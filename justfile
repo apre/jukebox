@@ -29,18 +29,6 @@ db-down *args:
 db-shell *args:
     @make --no-print-directory db-shell {{args}}
 
-# Construit et démarre le conteneur audio (JUKEBOX_URL=https://… s'il est ailleurs)
-audio-worker *args:
-    @make --no-print-directory audio-worker {{args}}
-
-# Prépare les titres en attente puis s'arrête, pour cron
-audio-worker-once *args:
-    @make --no-print-directory audio-worker-once {{args}}
-
-# Arrête le conteneur audio (secret conservé)
-audio-worker-stop *args:
-    @make --no-print-directory audio-worker-stop {{args}}
-
 # Lance toutes les vérifications
 test *args:
     @make --no-print-directory test {{args}}
@@ -53,9 +41,9 @@ lint *args:
 test-unit *args:
     @make --no-print-directory test-unit {{args}}
 
-# Lance les tests du conteneur audio (Node, faux yt-dlp, sans réseau)
-test-worker *args:
-    @make --no-print-directory test-worker {{args}}
+# Lance les tests de bin/jb (Node, sans site ni réseau)
+test-cli *args:
+    @make --no-print-directory test-cli {{args}}
 
 # Lance les tests sur une base SQLite jetable
 test-integration *args:

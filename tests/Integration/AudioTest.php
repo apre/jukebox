@@ -1,0 +1,386 @@
+<?php
+
+namespace Jukebox\Tests\Integration;
+
+use Jukebox\Tests\Support\Response;
+use Jukebox\Tests\Support\Server;
+use PHPUnit\Framework\Attributes\TestDox;
+
+/** api.php seul, puis le vrai bin/jb. */
+#[TestDox('Fichiers audio de l’utilisateur')]
+final class AudioTest extends IntegrationTestCase
+{
+    private const CODE = 'kDF_OSyIFTU';
+    private const CONFIG = ['OFFLINE_AUDIO' => '1'];
+
+    private string $keyId;
+    private string $directory;
+    private string $token = '';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Server::configure(self::CONFIG);
+        $this->keyId = str_repeat('a', 64);
+        $this->directory = sys_get_temp_dir() . '/jukebox-cli-' . bin2hex(random_bytes(6));
+        mkdir($this->directory . '/jukebox', 0700, true);
+        array_map('unlink', self::storedFiles());
+    }
+
+    protected function tearDown(): void
+    {
+        array_map('unlink', self::storedFiles());
+        array_map('unlink', [...glob($this->directory . '/jukebox/*'), ...glob($this->directory . '/*.*')]);
+        rmdir($this->directory . '/jukebox');
+        rmdir($this->directory);
+    }
+
+    /** @return list<string> */
+    private static function storedFiles(): array
+    {
+        return glob(Server::environment()['AUDIO_PATH'] . '/*') ?: [];
+    }
+
+    private function createAllowedUser(string $name): int
+    {
+        $id = $this->createUser($name);
+        self::execute('UPDATE users SET offline_audio = 1 WHERE id = ?', [$id]);
+        return $id;
+    }
+
+    private function call(array $parameters, string $body = '', array $headers = []): Response
+    {
+        return $this->visitor()->request('POST', 'api.php?' . http_build_query($parameters), $body, [
+            ...($headers ?: ['Content-Type: application/octet-stream']),
+            'X-Jukebox-Token: ' . $this->token,
+            'X-Jukebox-Key-Id: ' . $this->keyId,
+        ]);
+    }
+
+    private function form(array $parameters, array $fields): Response
+    {
+        return $this->call($parameters, http_build_query($fields), ['Content-Type: application/x-www-form-urlencoded']);
+    }
+
+    private function connect(string $name): void
+    {
+        $response = $this->form(['action' => 'login'], ['email' => $name . '@example.com', 'password' => self::PASSWORD]);
+        self::assertSame(200, $response->status, $response->body);
+        $this->token = $response->json()['token'];
+    }
+
+    /** Piste d’une nouvelle playlist, dont la vidéo est $code. */
+    private function track(int $user, string $code = self::CODE): int
+    {
+        $playlist = $this->createPlaylist($user, false, ['Titre ' . $code]);
+        self::execute('UPDATE playlist SET yt_code = ? WHERE fk_session = ?', [$code, $playlist['id']]);
+        return $playlist['tracks'][0];
+    }
+
+    private static function encrypted(int $audioSize = 100): string
+    {
+        return 'JBX1' . random_bytes(12 + $audioSize + 16);
+    }
+
+    private function upload(int $track, string $body, array $parameters = []): Response
+    {
+        return $this->call($parameters + ['action' => 'upload', 'id' => uuid7(), 'track' => $track, 'code' => self::CODE], $body);
+    }
+
+    #[TestDox('Login donne un jeton, logout le retire ; la base n’en garde que l’empreinte')]
+    public function testLogin(): void
+    {
+        $this->createAllowedUser('alice');
+        self::assertSame(401, $this->form(['action' => 'login'], ['email' => 'alice@example.com', 'password' => 'faux'])->status);
+        self::assertSame(401, $this->call(['action' => 'account'])->status);
+
+        $this->connect('alice');
+        self::assertSame(hash('sha256', $this->token), self::rows('SELECT token_hash FROM api_tokens')[0]['token_hash']);
+        self::assertSame(['email' => 'alice@example.com', 'key_id' => null, 'used' => 0, 'quota' => 1000 * 1024 * 1024], $this->call(['action' => 'account'])->json());
+
+        self::assertSame(204, $this->call(['action' => 'logout'])->status);
+        self::assertSame(401, $this->call(['action' => 'account'])->status);
+    }
+
+    #[TestDox('Deviner un mot de passe est limité, avec le même compteur que le site')]
+    public function testLoginLimit(): void
+    {
+        $this->createAllowedUser('alice');
+        $this->visitor()->post('login.php', ['email' => 'alice@example.com', 'password' => 'faux']);
+        for ($i = 0; $i < 4; $i++) {
+            $this->form(['action' => 'login'], ['email' => 'alice@example.com', 'password' => 'faux']);
+        }
+        self::assertSame(429, $this->form(['action' => 'login'], ['email' => 'alice@example.com', 'password' => self::PASSWORD])->status);
+    }
+
+    #[TestDox('Jeton refusé : expiré, compte désactivé, mot de passe changé')]
+    public function testTokenEnds(): void
+    {
+        $alice = $this->createAllowedUser('alice');
+        $this->connect('alice');
+        self::execute('UPDATE api_tokens SET expires_at = ?', [time() - 1]);
+        self::assertSame(401, $this->call(['action' => 'account'])->status);
+
+        $this->connect('alice');
+        $this->login('alice')->post('tr_settings.php', ['action' => 'password', 'current_password' => self::PASSWORD, 'password' => 'un-autre-mot-de-passe', 'password_confirmation' => 'un-autre-mot-de-passe']);
+        self::assertSame(401, $this->call(['action' => 'account'])->status);
+
+        $this->createAllowedUser('bob');
+        $this->connect('bob');
+        self::execute('INSERT INTO disabled_users (fk_user) SELECT id FROM users WHERE id <> ?', [$alice]);
+        self::assertSame(401, $this->call(['action' => 'account'])->status);
+    }
+
+    #[TestDox('Fermé par défaut : sur le site, puis pour chaque compte')]
+    public function testClosedByDefault(): void
+    {
+        $alice = $this->createUser('alice');
+        $this->connect('alice');
+        self::assertSame(403, $this->call(['action' => 'account'])->status);
+        self::assertSame(403, $this->upload($this->track($alice), self::encrypted())->status);
+
+        $admin = $this->runProgram([PHP_BINARY, dirname(__DIR__, 2) . '/bin/admin.php', 'audio:allow', 'alice@example.com']);
+        self::assertSame(0, $admin['code'], $admin['out']);
+        self::assertSame(200, $this->call(['action' => 'account'])->status);
+        $this->runProgram([PHP_BINARY, dirname(__DIR__, 2) . '/bin/admin.php', 'audio:deny', 'alice@example.com']);
+        self::assertSame(403, $this->call(['action' => 'account'])->status);
+
+        Server::configure([]);
+        self::assertSame(404, $this->call(['action' => 'account'])->status);
+        self::assertSame(404, $this->visitor()->get('cli/jb.mjs')->status);
+    }
+
+    #[TestDox('N’ouvre pas de session et n’accepte que POST')]
+    public function testNoSession(): void
+    {
+        $browser = $this->visitor();
+        self::assertSame(401, $browser->request('POST', 'api.php?action=account')->status);
+        self::assertSame([], $browser->cookies);
+        self::assertSame(405, $browser->get('api.php?action=account')->status);
+        // Être connecté au site ne suffit pas : aucun formulaire externe ne peut s’en servir.
+        $this->createAllowedUser('alice');
+        self::assertSame(401, $this->login('alice')->request('POST', 'api.php?action=reset')->status);
+    }
+
+    #[TestDox('Liste les titres demandés, ou tous, du compte seulement')]
+    public function testTracks(): void
+    {
+        $alice = $this->createAllowedUser('alice');
+        $wanted = $this->track($alice);
+        $other = $this->track($alice, 'crblDrrcunQ');
+        $this->track($this->createUser('bob'));
+        self::execute('INSERT INTO audio_files (id, fk_user, yt_code, updated_at) VALUES (?, ?, ?, ?)', [uuid7(), $alice, self::CODE, time()]);
+
+        $this->connect('alice');
+        $expected = ['id' => $wanted, 'playlist' => 'Ma playlist', 'title' => 'Titre ' . self::CODE, 'yt_code' => self::CODE, 'status' => 'pending', 'size' => 0];
+        self::assertSame([$expected], $this->call(['action' => 'tracks'])->json());
+        $all = $this->call(['action' => 'tracks', 'all' => '1'])->json();
+        self::assertSame([$wanted => 'pending', $other => null], array_column($all, 'status', 'id'));
+    }
+
+    #[TestDox('Associe un fichier, et ne le remplace que sur demande')]
+    public function testUpload(): void
+    {
+        $alice = $this->createAllowedUser('alice');
+        $track = $this->track($alice);
+        $this->connect('alice');
+        $file = self::encrypted();
+        self::assertSame(204, $this->upload($track, $file)->status);
+        self::assertSame(409, $this->upload($track, self::encrypted())->status);
+        self::assertSame([$file], array_map('file_get_contents', self::storedFiles()));
+
+        $new = self::encrypted(50);
+        self::assertSame(204, $this->upload($track, $new, ['replace' => '1'])->status);
+        self::assertSame([$new], array_map('file_get_contents', self::storedFiles()));
+        self::assertSame(strlen($new), $this->call(['action' => 'account'])->json()['used']);
+        self::assertSame('ready', $this->call(['action' => 'tracks'])->json()[0]['status']);
+    }
+
+    #[TestDox('Refuse la piste d’un autre compte, une autre vidéo et un identifiant déjà pris')]
+    public function testForeignUpload(): void
+    {
+        $alice = $this->createAllowedUser('alice');
+        $bob = $this->createAllowedUser('bob');
+        $this->connect('bob');
+        $id = uuid7();
+        $file = self::encrypted();
+        self::assertSame(204, $this->upload($this->track($bob), $file, ['id' => $id])->status);
+
+        $this->connect('alice');
+        $track = $this->track($alice);
+        self::assertSame(404, $this->upload(self::rows('SELECT MIN(id) AS id FROM playlist')[0]['id'], self::encrypted())->status);
+        self::assertSame(404, $this->upload($track, self::encrypted(), ['code' => 'crblDrrcunQ'])->status);
+        self::assertSame(400, $this->upload($track, self::encrypted(), ['id' => '../../config'])->status);
+        self::assertSame(409, $this->upload($track, self::encrypted(), ['id' => $id])->status);
+        self::assertSame([$file], array_map('file_get_contents', self::storedFiles()));
+        self::assertSame([], $this->call(['action' => 'tracks'])->json());
+    }
+
+    #[TestDox('Refuse un fichier en clair, incomplet ou trop lourd, sans rien garder')]
+    public function testInvalidUpload(): void
+    {
+        $track = $this->track($this->createAllowedUser('alice'));
+        $this->connect('alice');
+        foreach ([[400, ''], [400, 'JBX1'], [400, 'ID3 ' . random_bytes(100)], [413, self::encrypted(AUDIO_MAX_SIZE)]] as [$status, $body]) {
+            self::assertSame($status, $this->upload($track, $body)->status);
+            self::assertSame([], self::storedFiles());
+        }
+        self::assertSame(204, $this->upload($track, self::encrypted(AUDIO_MAX_SIZE - 32))->status);
+    }
+
+    #[TestDox('Le quota compte la place libérée par un remplacement')]
+    public function testQuota(): void
+    {
+        Server::configure(self::CONFIG + ['AUDIO_QUOTA_MB' => '1']);
+        $alice = $this->createAllowedUser('alice');
+        $first = $this->track($alice);
+        $second = $this->track($alice, 'crblDrrcunQ');
+        $this->connect('alice');
+        $file = self::encrypted(700000);
+        self::assertSame(204, $this->upload($first, $file)->status);
+        self::assertSame(507, $this->upload($second, $file, ['code' => 'crblDrrcunQ'])->status);
+        self::assertSame(204, $this->upload($first, $file, ['replace' => '1'])->status);
+        self::assertCount(1, self::storedFiles());
+    }
+
+    #[TestDox('Oublie les titres retirés des playlists, puis leurs fichiers, et les envois abandonnés')]
+    public function testCleaning(): void
+    {
+        $alice = $this->createAllowedUser('alice');
+        $this->connect('alice');
+        $kept = uuid7();
+        self::assertSame(204, $this->upload($this->track($alice), self::encrypted(), ['id' => $kept])->status);
+        $track = $this->track($alice, 'crblDrrcunQ');
+        self::assertSame(204, $this->upload($track, self::encrypted(), ['code' => 'crblDrrcunQ'])->status);
+        $folder = Server::environment()['AUDIO_PATH'] . '/';
+        touch($folder . $kept . '.00000000.part');
+        self::execute('DELETE FROM playlist WHERE id = ?', [$track]);
+
+        // Fichiers récents : peut-être un envoi en cours.
+        self::assertCount(1, $this->call(['action' => 'tracks'])->json());
+        self::assertCount(3, self::storedFiles());
+        foreach (self::storedFiles() as $path) {
+            touch($path, time() - AUDIO_ABANDONED - 1);
+        }
+        $this->call(['action' => 'tracks']);
+        self::assertSame([$folder . $kept . '.jbx'], self::storedFiles());
+    }
+
+    #[TestDox('Autorise seulement ses propres téléphones, une fois')]
+    public function testDevices(): void
+    {
+        $ids = [];
+        foreach (['alice', 'bob'] as $name) {
+            $ids[$name] = uuid7();
+            self::execute('INSERT INTO audio_devices (id, fk_user, public_key, created_at) VALUES (?, ?, ?, ?)', [$ids[$name], $this->createAllowedUser($name), 'cle', 1000]);
+        }
+        $this->connect('alice');
+        self::assertSame([['id' => $ids['alice'], 'public_key' => 'cle', 'created_at' => 1000]], $this->call(['action' => 'devices'])->json());
+
+        $fields = ['wrapped_key' => str_repeat('A', 512)];
+        self::assertSame(400, $this->form(['action' => 'device', 'id' => $ids['alice']], ['wrapped_key' => 'courte'])->status);
+        self::assertSame(404, $this->form(['action' => 'device', 'id' => $ids['bob']], $fields)->status);
+        self::assertSame(204, $this->form(['action' => 'device', 'id' => $ids['alice']], $fields)->status);
+        self::assertSame(404, $this->form(['action' => 'device', 'id' => $ids['alice']], $fields)->status);
+        self::assertSame([], $this->call(['action' => 'devices'])->json());
+    }
+
+    /** @return array{code: int, out: string} */
+    private function runProgram(array $command, array $env = [], string $input = ''): array
+    {
+        $process = proc_open($command, [['pipe', 'r'], ['pipe', 'w'], ['redirect', 1]], $pipes, null, $env + Server::environment() + ['PATH' => getenv('PATH'), 'HOME' => getenv('HOME')]);
+        fwrite($pipes[0], $input);
+        fclose($pipes[0]);
+        $out = stream_get_contents($pipes[1]);
+        return ['code' => proc_close($process), 'out' => $out];
+    }
+
+    private function jukebox(array $args, string $input = ''): array
+    {
+        return $this->runProgram(['node', dirname(__DIR__, 2) . '/bin/jb', ...$args], ['XDG_CONFIG_HOME' => $this->directory], $input);
+    }
+
+    private function succeed(array $args, string $input = ''): string
+    {
+        $result = $this->jukebox($args, $input);
+        self::assertSame(0, $result['code'], $result['out']);
+        return $result['out'];
+    }
+
+    private function refuse(array $args, string $message): void
+    {
+        $result = $this->jukebox($args);
+        self::assertSame(1, $result['code'], $result['out']);
+        self::assertStringContainsString($message, $result['out']);
+    }
+
+    #[TestDox('bin/jb : login, list, upload, remplacement, logout')]
+    public function testTool(): void
+    {
+        $alice = $this->createAllowedUser('alice');
+        $track = (string) $this->track($alice);
+        self::execute('UPDATE playlist SET title = ? WHERE id = ?', ["Piège\e[2J", $track]);
+        $song = $this->directory . '/Chut, mon fichier.mp3';
+        file_put_contents($song, 'ID3 première version');
+
+        $this->refuse(['list'], 'jb login');
+        $this->succeed(['login', Server::instance()->url, 'alice@example.com', '--stdin'], self::PASSWORD . "\n");
+        self::assertSame(0600, fileperms($this->directory . '/jukebox/login.json') & 0777);
+        self::assertStringContainsString('Aucun titre demandé', $this->succeed(['list']));
+        $list = $this->succeed(['list', '--all']);
+        self::assertStringContainsString($track, $list);
+        self::assertStringNotContainsString("\e", $list);
+
+        self::assertStringContainsString('Sauvegarde ce fichier', $this->succeed(['upload', $track, $song]));
+        self::assertStringContainsString('prêt', $this->succeed(['list']));
+        self::assertSame('ID3 première version', $this->decrypt($alice));
+        $this->refuse(['upload', $track, $song], '--replace');
+        file_put_contents($song, 'ID3 seconde version');
+        $this->succeed(['upload', $track, $song, '--replace']);
+        self::assertSame('ID3 seconde version', $this->decrypt($alice));
+        self::assertSame('ready', json_decode($this->succeed(['list', '--json']), true)[0]['status']);
+        $this->refuse(['upload', '999999', $song], 'Aucun titre');
+
+        // Le nom du fichier ne quitte pas l’ordinateur.
+        self::assertStringNotContainsString('Chut', $this->serverLog());
+        $this->succeed(['logout']);
+        self::assertSame([], self::rows('SELECT token_hash FROM api_tokens'));
+        self::assertCount(1, glob($this->directory . '/jukebox/*'), 'Il ne reste que le secret.');
+    }
+
+    /** Déchiffre avec OpenSSL le seul fichier présent : contrôle le format indépendamment de l’outil. */
+    private function decrypt(int $user): string|false
+    {
+        $path = self::storedFiles()[0];
+        $file = file_get_contents($path);
+        $secret = hex2bin(trim(file_get_contents(glob($this->directory . '/jukebox/secret-*')[0])));
+        $key = hash_hkdf('sha256', $secret, 32, 'jukebox-account|' . $user);
+        return openssl_decrypt(substr($file, 16, -16), 'aes-256-gcm', $key, OPENSSL_RAW_DATA, substr($file, 4, 12), substr($file, -16), 'JBX1|' . basename($path, '.jbx') . '|' . self::CODE);
+    }
+
+    #[TestDox('bin/jb : secret perdu, refusé jusqu’à reset')]
+    public function testToolReset(): void
+    {
+        $alice = $this->createAllowedUser('alice');
+        $track = (string) $this->track($alice);
+        $song = $this->directory . '/a.mp3';
+        file_put_contents($song, 'ID3 audio');
+        $this->succeed(['login', Server::instance()->url, 'alice@example.com', '--stdin'], self::PASSWORD);
+        $this->succeed(['upload', $track, $song]);
+        array_map('unlink', glob($this->directory . '/jukebox/secret-*'));
+
+        $this->refuse(['upload', $track, $song, '--replace'], 'jb reset');
+        $this->refuse(['reset'], '--yes');
+        $this->succeed(['reset', '--yes']);
+        self::assertSame([], self::storedFiles());
+        self::assertStringContainsString('demandé', $this->succeed(['list']));
+        $this->succeed(['upload', $track, $song]);
+        self::assertSame('ID3 audio', $this->decrypt($alice));
+    }
+
+    #[TestDox('bin/jb refuse un site en HTTP')]
+    public function testToolHttp(): void
+    {
+        $this->refuse(['login', 'http://jukebox.example.com', 'a@example.com', '--stdin'], 'https');
+    }
+}

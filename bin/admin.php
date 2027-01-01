@@ -46,7 +46,8 @@ const COMMANDS = [
     'stats' => ['', 'Statistiques de la base', ['json']],
     'logins' => ['', 'Échecs de connexion récents et blocages en cours', ['json']],
     'logins:clear' => ['[<e-mail ou IP>]', 'Lève les blocages de connexion, tous par défaut', ['yes']],
-    'audio:reset' => ['', 'Accepte un nouveau secret du conteneur audio et fait tout préparer de nouveau', ['yes']],
+    'audio:allow' => ['<compte>', 'Autorise un compte à envoyer ses fichiers audio (bin/jb)', []],
+    'audio:deny' => ['<compte>', 'Retire ce droit ; les fichiers déjà envoyés sont conservés', []],
     'check' => ['', 'Cherche les incohérences dans la base, sans rien modifier', ['json']],
     'backup' => ['[<fichier>]', 'Copie la base SQLite, même pendant que le site tourne', []],
 ];
@@ -267,6 +268,7 @@ function cmd_user($args, $options)
     }
     say('Compte n° ' . $user['id'] . ' : ' . $user['display_name'] . ' (' . $user['email'] . ')');
     say('Rôle       : ' . ($user['role'] === 'admin' ? 'administration' : 'utilisateur'));
+    say('Audio      : ' . ($user['offline_audio'] ? 'autorisé' : 'non autorisé'));
     say('Inscrit le : ' . $user['created_at'] . ' UTC');
     say('État       : ' . ($user['disabled_at'] === null ? 'actif' : 'désactivé le ' . $user['disabled_at'] . ' UTC'));
     echo "\n";
@@ -586,11 +588,24 @@ function cmd_logins_clear($args, $options)
     say('Échecs de connexion effacés : ' . $deleted);
 }
 
-function cmd_audio_reset($args, $options)
+function set_offline_audio($reference, $allowed)
 {
-    $files = (int) db_query('SELECT COUNT(*) FROM audio_files')->fetchColumn();
-    confirm(sprintf('Supprimer les fichiers audio et préparer de nouveau %d titre(s) ?', $files), $options);
-    say('Titres remis en attente : ' . reset_audio() . '. Le prochain secret reçu du conteneur sera gardé.');
+    $user = find_user($reference);
+    db_query('UPDATE users SET offline_audio = ? WHERE id = ?', [$allowed, $user['id']]);
+    say($user['email'] . ($allowed ? ' peut envoyer ses fichiers audio.' : ' ne peut plus envoyer de fichiers audio.'));
+    if ($allowed && !is_audio_enabled()) {
+        say('Il reste à ouvrir la fonction sur le site : OFFLINE_AUDIO dans config.php.');
+    }
+}
+
+function cmd_audio_allow($args, $options)
+{
+    set_offline_audio($args[0], 1);
+}
+
+function cmd_audio_deny($args, $options)
+{
+    set_offline_audio($args[0], 0);
 }
 
 function cmd_check($args, $options)

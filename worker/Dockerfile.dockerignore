@@ -1,4 +1,0 @@
-# Liste blanche : config.php et les bases ne partent jamais dans l’image.
-*
-!assets/jbx.js
-!worker/*.mjs

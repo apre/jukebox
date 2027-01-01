@@ -2,7 +2,9 @@
 
 Écouter une playlist dans la PWA écran éteint et sans Internet, à partir de copies audio préparées par un conteneur.
 
-Statut : proposition, rien n'est développé.
+Statut : étape 1 développée, selon un autre modèle que celui décrit ici.
+
+> **Changé le 2027-01-01 : plus de conteneur ni de `yt-dlp`.** Chaque utilisateur envoie ses propres fichiers audio avec `bin/jb`, qui les chiffre sur son ordinateur. Le site ne sait pas d'où ils viennent. Sont remplacées par [l'architecture](../docs/architecture.md) et [la spécification de l'API](../docs/api.md) : les parties « Architecture », « Chiffrement » (sauf le format `.jbx`), « Téléchargement », « Tables » et `worker.php`. Restent valables : « PWA », le bouton « Offline », la lecture sur le téléphone et les étapes 2 à 4.
 
 ## Ce que le POC doit prouver
 

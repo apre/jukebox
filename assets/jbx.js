@@ -1,5 +1,5 @@
-// Format des fichiers audio chiffrés, {uuid}.jbx. Le même code sert au conteneur (Node),
-// qui chiffre, et à l’application, qui déchiffre : les deux ont WebCrypto.
+// Format des fichiers audio chiffrés, {uuid}.jbx. Le même code sert à bin/jb
+// (Node), qui chiffre, et à l’application, qui déchiffre : les deux ont WebCrypto.
 //
 //   4 octets   « JBX1 », version du format
 //   12 octets  vecteur d’initialisation, aléatoire

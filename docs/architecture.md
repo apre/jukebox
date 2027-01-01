@@ -1,146 +1,129 @@
 # Architecture
 
-Le site, le conteneur qui prépare l’audio hors connexion, et ce qui circule entre eux.
+Le site, l’outil avec lequel chacun envoie ses fichiers audio, et ce qui circule entre eux.
 
-L’audio hors connexion se construit par étapes. **En place : les tables, `worker.php` et le conteneur.** En pointillés dans les schémas : l’activation par compte, le bouton « Offline » et la lecture sur le téléphone. Aucune page ne permet donc encore de demander un titre.
+L’audio hors connexion se construit par étapes. **En place : les tables, `api.php` et l’outil `bin/jb`.** En pointillés dans les schémas, ce qui reste à faire : le bouton « Offline » et la lecture sur le téléphone.
 
 ## Vue d’ensemble
 
 ```mermaid
 flowchart LR
-    tel["Téléphone ou navigateur"]
+    subgraph ordinateur["Ordinateur de l’utilisateur"]
+        audio["Ses fichiers audio"]
+        outil["bin/jb<br/>chiffre et envoie"]
+        secret[("Secret")]
+    end
 
     subgraph site["Site (PHP)"]
+        api["api.php"]
         pages["Pages<br/>index.php, tr_*.php…"]
-        worker["worker.php"]
         base[("SQLite ou MariaDB")]
         fichiers[("database/audio<br/>fichiers chiffrés")]
     end
 
-    subgraph conteneur["Conteneur audio (Node)"]
-        boucle["worker.mjs"]
-        ytdlp["yt-dlp + ffmpeg"]
-        secret[("Secret<br/>volume Docker")]
-    end
+    tel["Téléphone ou navigateur"]
 
-    youtube["YouTube"]
-
+    audio --> outil
+    secret --> outil
+    outil -->|"HTTPS + jeton<br/>fichier chiffré"| api
+    api --> base
+    api --> fichiers
     tel -->|pages, playlists| pages
     pages --> base
-    tel -.->|demande un titre, copie le fichier| pages
-    boucle -->|"HTTPS + jeton<br/>réserver, déposer"| worker
-    worker --> base
-    worker --> fichiers
-    boucle --> ytdlp --> youtube
-    secret --> boucle
+    tel -.->|"demande un titre,<br/>copie le fichier chiffré"| pages
 ```
 
-- **Le conteneur appelle le site, jamais l’inverse.** Il n’ouvre aucun port et n’accède ni à la base ni aux fichiers. Il peut tourner sur la machine du site ou chez toi, derrière une box.
-- **Il ne connaît qu’une adresse : `JUKEBOX_URL`, celle du site.** Le site n’a pas à savoir où il se trouve.
-- **Le site ne voit jamais l’audio en clair** et n’a aucune clé qui permette de le lire.
+- **Chacun fournit ses propres fichiers, depuis son ordinateur.** Le site ne télécharge rien.
+- **Le site ne sait pas d’où vient un fichier.** Il ne reçoit ni son nom, ni son origine, et ne peut pas le lire.
+- **Il sait à quel titre le fichier est associé**, sa taille et sa date d’envoi.
+- Un fichier appartient à un seul compte. Personne d’autre n’y a accès, même si la playlist est publique.
 
-## Préparation d’un titre
+## Envoi d’un fichier
 
 ```mermaid
 sequenceDiagram
-    participant C as Conteneur
-    participant S as worker.php
-    participant Y as YouTube
+    actor U as Utilisateur
+    participant O as bin/jb
+    participant S as api.php
 
-    loop toutes les 5 à 15 s, ou 30 s si la file est vide
-        C->>S: claim
-        Note over S: ménage, puis réserve<br/>le plus ancien titre en attente
-        S-->>C: id, compte, vidéo
-        C->>Y: yt-dlp
-        Y-->>C: audio M4A, gardé en mémoire
-        Note over C: chiffre avec la clé du compte,<br/>efface l’audio en clair
-        alt réussi
-            C->>S: upload (fichier chiffré)
-            Note over S: vérifie, puis met en place
-        else échec
-            C->>S: fail (raison, nouvel essai ?)
-        end
-    end
+    U->>O: login
+    O->>S: adresse e-mail, mot de passe
+    S-->>O: jeton
+    U->>O: list
+    O->>S: tracks
+    S-->>O: titres et état
+    U->>O: upload 318 chanson.mp3
+    Note over O: vérifie le format,<br/>chiffre avec la clé du compte
+    O->>S: fichier chiffré, titre 318
+    Note over S: vérifie le titre, la taille<br/>et le quota
+    S-->>O: enregistré
 ```
 
 ```mermaid
 stateDiagram-v2
-    [*] --> pending: titre demandé
-    pending --> working: claim
-    working --> ready: fichier reçu en entier
-    working --> pending: erreur passagère, ou 15 min sans nouvelle
-    working --> failed: erreur définitive, ou 3e essai raté
+    state "pending (demandé)" as pending
+    state "ready (fichier reçu)" as ready
+    [*] --> pending: « Offline », à venir
+    [*] --> ready: upload
+    pending --> ready: upload
+    ready --> ready: upload --replace
+    ready --> pending: reset
 ```
 
-- Deux conteneurs ne reçoivent jamais le même titre : la réservation vérifie qu’il est encore `pending`.
-- Si YouTube bloque les téléchargements, toute la file attend 30 minutes.
-- `claim` fait aussi le ménage : réservations expirées, titres retirés de toutes les playlists du compte, fichiers abandonnés. Il n’y a pas de tâche cron à prévoir sur le site.
+Le site écrit le fichier sur le disque au fur et à mesure : un envoi de 50 Mo n’occupe que 2 Mo de mémoire dans PHP. Le serveur de développement (`make run`) fait exception : il garde toute la requête en mémoire.
+
+Un titre retiré de toutes les playlists du compte est oublié. Son fichier est supprimé lors d’un appel suivant, au plus tôt une heure après son envoi : il n’y a pas de tâche cron à prévoir.
 
 ## Chiffrement
 
 ```mermaid
 flowchart LR
-    secret["Secret du conteneur<br/>32 octets"] -->|"HKDF + numéro du compte"| cle["Clé du compte<br/>AES-256"]
-    cle -->|AES-GCM| fichier["{uuid}.jbx"]
-    publique["Clé publique de l’appareil<br/>RSA-OAEP 3072"] --> enveloppe["Clé du compte,<br/>chiffrée pour l’appareil"]
+    secret["Secret de l’utilisateur<br/>32 octets, sur son ordinateur"] -->|"HKDF + numéro du compte"| cle["Clé du compte<br/>AES-256"]
+    cle -->|AES-GCM| fichier["Fichier chiffré<br/>sur le site"]
+    publique["Clé publique du téléphone<br/>RSA-OAEP 3072"] --> enveloppe["Clé du compte,<br/>chiffrée pour le téléphone"]
     cle --> enveloppe
-    enveloppe -.->|clé privée de l’appareil| lecture["Lecture sur le téléphone"]
+    enveloppe -.->|clé privée du téléphone| lecture["Lecture sur le téléphone"]
     fichier -.-> lecture
 ```
 
-- La clé d’un compte est recalculée à chaque fois, jamais stockée. Le mot de passe n’intervient pas : le changer ne touche à aucun fichier.
-- Chaque fichier est lié à son identifiant et à sa vidéo. Abîmé ou échangé avec un autre, il est refusé.
-- Le format est décrit dans `assets/jbx.js`, commun au conteneur et au téléphone. C’est pour partager ce code que le conteneur est en Node ; `yt-dlp` a de toute façon besoin de Node pour YouTube.
-- Le site garde l’empreinte du premier secret reçu, et répond 409 si elle change.
+- Le mot de passe n’intervient pas : le changer ne touche à aucun fichier, mais déconnecte `bin/jb`.
+- Un nouveau téléphone est autorisé depuis l’ordinateur, avec `jb devices`.
+- Chaque fichier est lié à son titre : abîmé ou échangé avec un autre, il est refusé.
 
-Limites : qui contrôle le conteneur lit l’audio, et qui contrôle le site pendant qu’il tourne peut ajouter un faux appareil à un compte.
+Ce que cela ne protège pas : qui contrôle le site pendant qu’il tourne peut modifier le JavaScript envoyé au téléphone, ou proposer un faux téléphone à autoriser.
 
 ## Fichiers et tables
 
 | Élément | Rôle |
 | --- | --- |
-| `worker.php` | API du conteneur : `claim`, `upload`, `fail`, `devices`, `device`. Jeton obligatoire, sans session |
-| `audio_files.php` | File d’attente et dossier des fichiers chiffrés |
-| `worker/worker.mjs` | Boucle du conteneur |
-| `worker/download.mjs` | `yt-dlp` : options, délai, traduction des erreurs |
-| `worker/keys.mjs` | Secret et clés |
-| `assets/jbx.js` | Chiffrement et déchiffrement d’un fichier |
-| `audio_files` (table) | Un titre par compte : état, essais, erreur, taille |
-| `audio_devices` (table) | Un appareil par ligne : clé publique, et clé du compte chiffrée pour lui |
-| `users.offline_audio` | Autorisation par compte, pas encore utilisée |
+| `api.php` | API de l’outil. Voir la [spécification](api.md) |
+| `audio_files.php` | Titres, quota et dossier des fichiers chiffrés |
+| `bin/jb`, `cli/` | L’outil, en Node et sans dépendance |
+| `assets/jbx.js` | Chiffrement et déchiffrement, commun à l’outil et au téléphone |
+| `audio_files` (table) | Un titre par compte : état, taille |
+| `audio_devices` (table) | Un téléphone par ligne : clé publique, et clé du compte chiffrée pour lui |
+| `api_tokens` (table) | Ordinateurs connectés : empreinte du jeton, expiration |
+| `users.offline_audio` | Autorisation du compte |
+| `users.audio_key_id` | Empreinte du secret de l’utilisateur |
 
-## Installer le conteneur
+## Ouvrir la fonction
 
-Il faut Docker et une copie du dépôt sur la machine du conteneur.
+Elle est fermée par défaut, pour le site et pour chaque compte.
 
-1. Crée un jeton avec `openssl rand -hex 32` et mets-le dans le `config.php` du site, à `AUDIO_WORKER_TOKEN`.
+1. Dans `config.php`, mets `OFFLINE_AUDIO` à `'1'` et, si besoin, `AUDIO_QUOTA_MB`.
 2. Règle PHP pour accepter 52 Mo par envoi : `post_max_size`, et `LimitRequestBody` ou l’équivalent du serveur web. `make run` le fait déjà.
-3. Démarre le conteneur :
+3. Autorise chaque compte : `bin/admin audio:allow alice@example.com`. `audio:deny` retire ce droit et garde les fichiers.
+
+## Utiliser l’outil
+
+Il faut Node 24 et une copie du dépôt. Le nom `jb` est aussi celui de Jupyter Book et de jsonnet-bundler : si tu les utilises, garde le chemin `bin/jb`.
 
 ```bash
-# Sur la machine du site : le jeton est lu dans config.php
-make audio-worker JUKEBOX_URL=http://localhost:8000
-
-# Ailleurs : le site doit être en HTTPS
-AUDIO_WORKER_TOKEN=… make audio-worker JUKEBOX_URL=https://jukebox.example.com
+bin/jb login https://jukebox.example.com alice@example.com
+bin/jb list --all        # tous les titres, avec leur numéro
+bin/jb upload 318 ~/Musique/chanson.mp3
+bin/jb list              # titres demandés ou envoyés
+bin/jb logout
 ```
 
-`docker logs -f jukebox-audio-worker` montre son activité, `make audio-worker-stop` l’arrête. Relance `make audio-worker` de temps en temps : il reprend la dernière version de `yt-dlp`, que YouTube oblige à suivre de près.
-
-**Avec cron**, à la place du conteneur permanent : `make audio-worker-once` vide la file puis s’arrête. Espace les lancements d’au moins 30 minutes, pour ne pas insister quand YouTube bloque. Un nouvel appareil attend alors le lancement suivant.
-
-| Variable du conteneur | Rôle |
-| --- | --- |
-| `JUKEBOX_URL` | Adresse du site, en HTTPS sauf pour `localhost` |
-| `AUDIO_WORKER_TOKEN` | Le même jeton que le site |
-| `WORKER_PAUSE` | Pause minimale entre deux titres, 5 secondes par défaut ; le maximum est le triple |
-
-### Sauvegarder le secret
-
-Sans lui, tous les fichiers sont à préparer de nouveau. Il est dans le volume `jukebox-audio-secret` :
-
-```bash
-docker cp jukebox-audio-worker:/data/secret ./secret-audio   # à garder hors du site
-```
-
-S’il est perdu, le conteneur en crée un autre, que le site refuse. `bin/admin audio:reset` accepte le nouveau, supprime les fichiers et remet tous les titres en attente.
+**Sauvegarde le secret** dont le chemin s’affiche au premier envoi. Sans lui, tous les titres sont à envoyer de nouveau, après `bin/jb reset`. Pour utiliser un second ordinateur, copie ce fichier au même endroit.

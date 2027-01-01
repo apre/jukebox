@@ -54,12 +54,13 @@ function create_user($email, $name, $password, $role = 'user')
     return (int) db()->lastInsertId();
 }
 
-/** Remplace le mot de passe, lève les blocages de connexion et oublie les appareils « Rester connecté ». */
+/** Remplace le mot de passe, lève les blocages de connexion et oublie les appareils « Rester connecté » et bin/jb. */
 function set_user_password($user, $password)
 {
     check_password($password);
     db_query('UPDATE users SET password_hash = ? WHERE id = ?', [password_hash($password, PASSWORD_DEFAULT), $user['id']]);
     db_query('DELETE FROM remember_tokens WHERE fk_user = ?', [$user['id']]);
+    db_query('DELETE FROM api_tokens WHERE fk_user = ?', [$user['id']]);
     db_query('DELETE FROM login_attempts WHERE email_hash = ?', [hash('sha256', $user['email'])]);
 }
 
@@ -113,6 +114,7 @@ function set_user_disabled($user_id, $disabled)
     } elseif (!is_user_disabled($user_id)) {
         db_query('INSERT INTO disabled_users (fk_user) VALUES (?)', [$user_id]);
         db_query('DELETE FROM remember_tokens WHERE fk_user = ?', [$user_id]);
+        db_query('DELETE FROM api_tokens WHERE fk_user = ?', [$user_id]);
     }
 }
 
@@ -126,6 +128,7 @@ function delete_user($user)
         db_query('DELETE FROM sessions WHERE fk_user = ?', [$user['id']]);
         db_query('DELETE FROM disabled_users WHERE fk_user = ?', [$user['id']]);
         db_query('DELETE FROM user_settings WHERE fk_user = ?', [$user['id']]);
+        db_query('DELETE FROM api_tokens WHERE fk_user = ?', [$user['id']]);
         db_query('DELETE FROM audio_devices WHERE fk_user = ?', [$user['id']]);
         db_query('DELETE FROM audio_files WHERE fk_user = ?', [$user['id']]);
         db_query('DELETE FROM remember_tokens WHERE fk_user = ?', [$user['id']]);
@@ -147,7 +150,7 @@ function like_pattern($text)
 function fetch_users($where = '1 = 1', $params = [], $suffix = 'ORDER BY u.id')
 {
     $users = db_query(
-        'SELECT u.id, u.email, u.display_name, u.role, u.created_at, d.disabled_at,
+        'SELECT u.id, u.email, u.display_name, u.role, u.offline_audio, u.created_at, d.disabled_at,
             (SELECT COUNT(*) FROM sessions s WHERE s.fk_user = u.id) AS playlists,
             (SELECT COUNT(*) FROM playlist p JOIN sessions s ON s.id = p.fk_session WHERE s.fk_user = u.id) AS tracks
         FROM users u LEFT JOIN disabled_users d ON d.fk_user = u.id
@@ -158,6 +161,7 @@ function fetch_users($where = '1 = 1', $params = [], $suffix = 'ORDER BY u.id')
         foreach (['id', 'playlists', 'tracks'] as $key) {
             $user[$key] = (int) $user[$key];
         }
+        $user['offline_audio'] = (bool) $user['offline_audio'];
     }
     return $users;
 }
