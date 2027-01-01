@@ -5,7 +5,7 @@
 Définis `ADMIN_EMAIL`, `ADMIN_PASSWORD` (12 caractères au moins) et, si tu veux, `ADMIN_NAME` dans `config.php` ou `.env`. Tant que le site n’a aucun administrateur, le compte est créé à la première connexion ou inscription, ou tout de suite avec `bin/admin seed`.
 
 - Si l’adresse a déjà un compte, il n’est promu que si son mot de passe est `ADMIN_PASSWORD` : les adresses ne sont pas vérifiées, quelqu’un d’autre a pu s’inscrire avec. Sinon, `bin/admin user:promote <e-mail>`.
-- Une fois le compte créé, ces réglages ne servent plus. Change le mot de passe dans « Réglages » et retire `ADMIN_PASSWORD` du fichier.
+- Une fois le compte créé, ces réglages ne servent plus qu’à ouvrir [`migrate.php`](migrations.md#les-lancer-depuis-le-navigateur). Change le mot de passe dans « Réglages » ; si tu n’utilises pas cette page, retire `ADMIN_PASSWORD` du fichier.
 
 ## Console web
 

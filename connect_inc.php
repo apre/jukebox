@@ -3,11 +3,11 @@
 require_once __DIR__ . '/migrations.php';
 
 /**
- * Réglage lu dans l’environnement ou, à défaut, dans config.php (voir config.example.php).
+ * Contenu de config.php (voir config.example.php), sans l’environnement.
  * JUKEBOX_CONFIG remplace config.php par un autre fichier : les tests ignorent ainsi
  * la configuration du développeur.
  */
-function config_value($name, $default = '')
+function config_file_values()
 {
     static $config = null;
     if ($config === null) {
@@ -17,10 +17,17 @@ function config_value($name, $default = '')
             throw new RuntimeException('config.php doit renvoyer un tableau : voir config.example.php.');
         }
     }
+    return $config;
+}
+
+/** Réglage lu dans l’environnement ou, à défaut, dans config.php. */
+function config_value($name, $default = '')
+{
     $value = getenv($name);
     if (is_string($value) && $value !== '') {
         return $value;
     }
+    $config = config_file_values();
     return isset($config[$name]) && (string) $config[$name] !== '' ? (string) $config[$name] : $default;
 }
 

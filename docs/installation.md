@@ -14,7 +14,7 @@ Pour installer le projet sur ta machine, suis plutôt le [guide de démarrage](o
 1. Crée `config.php` (voir [Configuration](configuration.md)).
 2. Prépare la base :
    - **SQLite** : rien à importer, le fichier est créé à la première visite. Le serveur web doit pouvoir écrire dans son dossier. S’il reste sous la racine du site, vérifie que `.htaccess` est bien appliqué ; sinon, place-le ailleurs avec `DB_PATH`.
-   - **MariaDB** : crée une base `jukebox` en `utf8mb4`, puis lance `bin/admin migrate` (ou mets `DB_AUTO_MIGRATE` à `1`).
+   - **MariaDB** : crée une base `jukebox` en `utf8mb4`, puis lance les migrations avec [`migrate.php`](migrations.md#les-lancer-depuis-le-navigateur), ou `bin/admin migrate`.
 3. Fais pointer la racine du site vers ce dossier.
 4. Définis `ADMIN_EMAIL` et `ADMIN_PASSWORD`, puis connecte-toi avec : le compte d’administration est créé.
 
@@ -22,7 +22,7 @@ Pour installer le projet sur ta machine, suis plutôt le [guide de démarrage](o
 
 1. Sauvegarde la base.
 2. Déploie le code.
-3. Avec MariaDB, lance `bin/admin migrate`. Avec SQLite, il n’y a rien à faire. Voir [Migrations](migrations.md).
+3. Avec MariaDB, ouvre `migrate.php`, ou lance `bin/admin migrate`. Avec SQLite, il n’y a rien à faire. Voir [Migrations](migrations.md).
 
 ## Derrière un proxy inverse
 

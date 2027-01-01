@@ -9,12 +9,20 @@ Le schéma est décrit par les fichiers numérotés de `database/migrations/`, u
 | Base | `DB_AUTO_MIGRATE` | Ce qui se passe |
 | --- | --- | --- |
 | SQLite | `1` (par défaut) | Elles sont appliquées aussitôt, puis la page s’affiche. Rien à lancer |
-| MariaDB | `0` (par défaut) | Rien n’est appliqué : le site répond « en cours de mise à jour » (503) jusqu’à `bin/admin migrate` |
-| MariaDB | `1` | Comme SQLite. Pour un hébergement sans ligne de commande |
+| MariaDB | `0` (par défaut) | Rien n’est appliqué : le site répond « en cours de mise à jour » (503) jusqu’à un lancement par [`migrate.php`](#les-lancer-depuis-le-navigateur) ou `bin/admin migrate` |
+| MariaDB | `1` | Comme SQLite |
 
 `make run` et `make db-up` ne lancent pas les migrations eux-mêmes : en local avec SQLite, c’est la première page ouverte qui les applique.
 
-## Les lancer à la main
+## Les lancer depuis le navigateur
+
+Pour un hébergement PHP sans ligne de commande : ouvre `https://ton-site/migrate.php`. La page liste les migrations appliquées et en attente, et un bouton lance toutes celles qui restent, dans l’ordre. Elle fonctionne même quand le reste du site répond 503, ou sur une base vide.
+
+- **Identifiants** : `ADMIN_EMAIL` et `ADMIN_PASSWORD` (12 caractères au moins), lus dans `config.php` uniquement. Ni les comptes du site ni les variables d’environnement n’y donnent accès.
+- **Fermeture** : sans ces deux réglages, la page refuse toute connexion. Retire-les après usage si tu préfères, puis remets-les avant la prochaine mise à jour.
+- **Sécurité** : ouvre-la en HTTPS. Les échecs de connexion sont limités comme ceux du site, dès que la table `login_attempts` existe.
+
+## Les lancer en ligne de commande
 
 ```bash
 bin/admin migrate:status   # ce qui est appliqué, ce qui reste (code de sortie 1 s’il en reste)
@@ -26,7 +34,7 @@ bin/admin migrate          # applique ce qui reste ; en local : make migrate ou 
 ## En cas d’échec
 
 - **SQLite** : tout le lot passe, ou rien.
-- **MariaDB** : un changement de schéma ne s’annule pas. Sauvegarde d’abord avec `mariadb-dump --single-transaction`. Les migrations sont rejouables : corrige la cause, puis relance `bin/admin migrate`.
+- **MariaDB** : un changement de schéma ne s’annule pas. Sauvegarde d’abord avec `mariadb-dump --single-transaction`. Les migrations sont rejouables : corrige la cause, puis relance. `migrate.php` affiche l’erreur renvoyée par la base.
 
 Deux lancements simultanés ne se gênent pas : le second attend la fin du premier.
 

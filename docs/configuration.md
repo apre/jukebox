@@ -18,7 +18,7 @@ Une variable d’environnement du même nom, si le serveur en définit, passe av
 | `DB_USER` | Utilisateur MariaDB, obligatoire avec `mysql` |
 | `DB_PASS` | Mot de passe MariaDB |
 | `DB_AUTO_MIGRATE` | `1` applique les migrations à la première visite, `0` non. Par défaut `1` avec SQLite, `0` avec MariaDB |
-| `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_NAME` | Administrateur à créer (voir [Administrateur initial](administration.md#administrateur-initial)) |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_NAME` | Administrateur à créer (voir [Administrateur initial](administration.md#administrateur-initial)). Dans `config.php`, les deux premiers ouvrent aussi [`migrate.php`](migrations.md#les-lancer-depuis-le-navigateur) |
 | `MAIL_FROM` | Expéditeur des e-mails. Vide, l’envoi est désactivé |
 | `YOUTUBE_API_KEY` | Clé YouTube Data API v3, obligatoire pour ajouter des vidéos |
 

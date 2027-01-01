@@ -133,8 +133,8 @@ function migrate_mysql(PDO $pdo, $directory)
 }
 
 /**
- * Met la base au niveau du code. SQLite : automatique. MariaDB : `bin/admin migrate`,
- * ou automatique avec DB_AUTO_MIGRATE=1 (hébergement sans accès en ligne de commande).
+ * Met la base au niveau du code. SQLite : automatique. MariaDB : `bin/admin migrate`
+ * ou migrate.php, ou automatique avec DB_AUTO_MIGRATE=1 (hébergement sans accès en ligne de commande).
  */
 function prepare_database(PDO $pdo)
 {
@@ -145,6 +145,6 @@ function prepare_database(PDO $pdo)
     }
     $pending = pending_migrations($pdo);
     if ($pending) {
-        throw new PendingMigrations('Migrations en attente : ' . implode(', ', array_keys($pending)) . '. Lance bin/admin migrate.');
+        throw new PendingMigrations('Migrations en attente : ' . implode(', ', array_keys($pending)) . '. Lance bin/admin migrate ou ouvre migrate.php.');
     }
 }

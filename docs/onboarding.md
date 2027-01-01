@@ -97,6 +97,7 @@ Il n'y a pas de framework : chaque URL correspond à un fichier PHP à la racine
 | `connect_inc.php` | Connexion PDO (SQLite ou MariaDB), à partir des variables d'environnement |
 | `app.php` | Session, CSRF, droits d'accès, appels YouTube, fonctions communes |
 | `migrations.php` | Applique les migrations de `database/migrations/` |
+| `migrate.php` | Page qui liste et lance les migrations, avec les identifiants de `config.php` |
 | `accounts.php` | Comptes, rôles, administrateur initial, réglages du site et préférences |
 | `admin.php`, `tr_admin.php` | Console d'administration web et ses actions |
 | `settings.php`, `tr_settings.php` | Réglages de l'utilisateur |
