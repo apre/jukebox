@@ -146,19 +146,21 @@ function like_pattern($text)
     return '%' . strtr($text, ['!' => '!!', '%' => '!%', '_' => '!_']) . '%';
 }
 
-/** Comptes avec leur nombre de playlists et de pistes. $suffix : ORDER BY et LIMIT, jamais une saisie. */
+/** Comptes avec leur nombre de playlists, de pistes et de fichiers audio, et la place de ces derniers (octets). $suffix : ORDER BY et LIMIT, jamais une saisie. */
 function fetch_users($where = '1 = 1', $params = [], $suffix = 'ORDER BY u.id')
 {
     $users = db_query(
         'SELECT u.id, u.email, u.display_name, u.role, u.offline_audio, u.created_at, d.disabled_at,
             (SELECT COUNT(*) FROM sessions s WHERE s.fk_user = u.id) AS playlists,
-            (SELECT COUNT(*) FROM playlist p JOIN sessions s ON s.id = p.fk_session WHERE s.fk_user = u.id) AS tracks
+            (SELECT COUNT(*) FROM playlist p JOIN sessions s ON s.id = p.fk_session WHERE s.fk_user = u.id) AS tracks,
+            (SELECT COUNT(*) FROM audio_files a WHERE a.fk_user = u.id AND a.status = \'ready\') AS audio_files,
+            (SELECT COALESCE(SUM(a.size), 0) FROM audio_files a WHERE a.fk_user = u.id) AS audio_size
         FROM users u LEFT JOIN disabled_users d ON d.fk_user = u.id
         WHERE ' . $where . ' ' . $suffix,
         $params
     )->fetchAll();
     foreach ($users as &$user) {
-        foreach (['id', 'playlists', 'tracks'] as $key) {
+        foreach (['id', 'playlists', 'tracks', 'audio_files', 'audio_size'] as $key) {
             $user[$key] = (int) $user[$key];
         }
         $user['offline_audio'] = (bool) $user['offline_audio'];

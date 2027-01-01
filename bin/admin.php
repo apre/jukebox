@@ -278,8 +278,9 @@ function cmd_users($args, $options)
     print_table(array_map(function ($user) {
         $user['role'] = $user['role'] === 'admin' ? 'admin' : '';
         $user['state'] = $user['disabled_at'] === null ? 'actif' : 'désactivé';
+        $user['audio'] = $user['audio_files'] > 0 ? format_size($user['audio_size']) : '';
         return $user;
-    }, $users), ['id' => 'ID', 'email' => 'E-mail', 'display_name' => 'Nom', 'role' => 'Rôle', 'state' => 'État', 'playlists' => 'Playlists', 'tracks' => 'Pistes', 'created_at' => 'Inscrit le (UTC)']);
+    }, $users), ['id' => 'ID', 'email' => 'E-mail', 'display_name' => 'Nom', 'role' => 'Rôle', 'state' => 'État', 'playlists' => 'Playlists', 'tracks' => 'Pistes', 'audio' => 'Audio', 'created_at' => 'Inscrit le (UTC)']);
 }
 
 function cmd_user($args, $options)
@@ -292,7 +293,7 @@ function cmd_user($args, $options)
     }
     say('Compte n° ' . $user['id'] . ' : ' . $user['display_name'] . ' (' . $user['email'] . ')');
     say('Rôle       : ' . ($user['role'] === 'admin' ? 'administration' : 'utilisateur'));
-    say('Audio      : ' . ($user['offline_audio'] ? 'autorisé' : 'non autorisé'));
+    say('Audio      : ' . ($user['offline_audio'] ? 'autorisé' : 'non autorisé') . ', ' . $user['audio_files'] . ' fichier(s), ' . format_audio_usage($user['audio_size']));
     say('Inscrit le : ' . $user['created_at'] . ' UTC');
     say('État       : ' . ($user['disabled_at'] === null ? 'actif' : 'désactivé le ' . $user['disabled_at'] . ' UTC'));
     echo "\n";
@@ -530,6 +531,10 @@ function cmd_stats($args, $options)
     foreach (['users', 'sessions', 'playlist', 'login_attempts', 'disabled_users'] as $table) {
         $stats['rows'][$table] = $number('SELECT COUNT(*) FROM ' . $table);
     }
+    $stats['audio'] = audio_totals() + ['quota_per_user' => audio_quota()];
+    $stats['top_audio'] = array_map(function ($user) {
+        return ['email' => $user['email'], 'files' => $user['audio_files'], 'size' => $user['audio_size']];
+    }, fetch_users('EXISTS (SELECT 1 FROM audio_files a WHERE a.fk_user = u.id AND a.status = ?)', ['ready'], 'ORDER BY audio_size DESC, u.id LIMIT 5'));
     $stats['top_users'] = db_query('SELECT u.email, COUNT(*) AS tracks FROM playlist p JOIN sessions s ON s.id = p.fk_session JOIN users u ON u.id = s.fk_user GROUP BY u.id, u.email ORDER BY tracks DESC, u.email LIMIT 5')->fetchAll();
     $stats['top_videos'] = db_query('SELECT MIN(title) AS title, yt_code, COUNT(DISTINCT fk_session) AS playlists FROM playlist WHERE yt_code IS NOT NULL GROUP BY yt_code HAVING COUNT(DISTINCT fk_session) > 1 ORDER BY playlists DESC, title LIMIT 5')->fetchAll();
 
@@ -550,6 +555,14 @@ function cmd_stats($args, $options)
     say(sprintf('            %d administrateur(s), inscriptions %s', $stats['users_admin'], $stats['registration_open'] ? 'ouvertes' : 'fermées'));
     say(sprintf('Playlists : %d publiques, %d vides, %d créées en 30 jours', $stats['playlists_public'], $stats['playlists_empty'], $stats['playlists_last_30_days']));
     say(sprintf('Pistes    : %d vidéos différentes, %s au total', $stats['videos_distinct'], human_duration($stats['total_seconds'])));
+    say(sprintf('Audio     : %s, %d fichier(s), %d compte(s)%s', format_size($stats['audio']['size']), $stats['audio']['files'], $stats['audio']['users'], $stats['audio']['free'] === null ? '' : ', ' . format_size($stats['audio']['free']) . ' libres sur le disque'));
+    if ($stats['top_audio']) {
+        echo "\n";
+        print_table(array_map(function ($user) {
+            $user['usage'] = format_audio_usage($user['size']);
+            return $user;
+        }, $stats['top_audio']), ['email' => 'Comptes avec le plus d’audio', 'files' => 'Fichiers', 'usage' => 'Place']);
+    }
     if ($stats['top_users']) {
         echo "\n";
         print_table($stats['top_users'], ['email' => 'Comptes avec le plus de pistes', 'tracks' => 'Pistes']);

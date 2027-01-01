@@ -2,7 +2,7 @@
 
 /**
  * Audio hors connexion, côté site : fichiers chiffrés envoyés par l’utilisateur avec
- * bin/jb. Chargé par api.php, index.php et bin/admin. Le site ne voit ni l’audio en clair, ni
+ * bin/jb. Chargé par api.php, index.php, admin.php et bin/admin. Le site ne voit ni l’audio en clair, ni
  * le nom ou l’origine du fichier, ni aucune clé.
  */
 
@@ -26,6 +26,29 @@ function audio_quota()
 function audio_used($user_id)
 {
     return (int) db_query('SELECT COALESCE(SUM(size), 0) FROM audio_files WHERE fk_user = ?', [$user_id])->fetchColumn();
+}
+
+/** Tous comptes confondus. « free » : place libre sur le disque, null si l’hébergeur ne la donne pas. */
+function audio_totals()
+{
+    $totals = array_map('intval', db_query("SELECT COUNT(*) AS files, COALESCE(SUM(size), 0) AS size, COUNT(DISTINCT fk_user) AS users FROM audio_files WHERE status = 'ready'")->fetch());
+    $directory = is_dir(audio_directory()) ? audio_directory() : __DIR__;
+    $free = function_exists('disk_free_space') ? @disk_free_space($directory) : false;
+    return $totals + ['free' => $free === false ? null : (int) $free];
+}
+
+/** 86,9 Mo ; 1,2 Go à partir de 1024 Mo. Même unité que bin/jb et AUDIO_QUOTA_MB. */
+function format_size($bytes)
+{
+    $megabytes = $bytes / 1024 / 1024;
+    return $megabytes < 1024 ? number_format($megabytes, 1, ',', ' ') . ' Mo' : number_format($megabytes / 1024, 1, ',', ' ') . ' Go';
+}
+
+/** Place d’un compte : « 86,9 Mo sur 1000,0 Mo (9 %) ». */
+function format_audio_usage($bytes)
+{
+    $quota = audio_quota();
+    return format_size($bytes) . ' sur ' . format_size($quota) . ($quota > 0 ? ' (' . round($bytes / $quota * 100) . ' %)' : '');
 }
 
 /** UUIDv7 : commence par l’heure, donc rangé par ordre de création. */

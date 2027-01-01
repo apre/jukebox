@@ -11,6 +11,8 @@ Définis `ADMIN_EMAIL`, `ADMIN_PASSWORD` (12 caractères au moins) et, si tu veu
 
 `admin.php`, lien « Admin » de l’en-tête, est réservée aux administrateurs. Elle permet de créer un compte, le désactiver, remplacer son mot de passe, changer son rôle, le supprimer, et de fermer les inscriptions : les comptes sont alors créés uniquement par l’administration. Personne ne peut y modifier son propre compte, il reste donc toujours un administrateur.
 
+Elle montre aussi la place prise par les fichiers audio, au total et pour chaque compte ; le filtre « Stockage audio » range les comptes du plus gros au plus petit. En ligne de commande : `bin/admin stats` et `bin/admin users`.
+
 Deux façons de réinitialiser un mot de passe : l’afficher une seule fois à l’écran, ou l’envoyer à l’utilisateur par e-mail. L’envoi demande `MAIL_FROM` et un serveur où la fonction `mail()` de PHP fonctionne. Si l’envoi est refusé, le nouveau mot de passe est affiché à l’administration. Un envoi accepté peut encore finir dans les indésirables : utilise une adresse du domaine du site, avec SPF et DKIM. Le mot de passe circule en clair dans l’e-mail : l’utilisateur est invité à le changer.
 
 ## Ligne de commande
