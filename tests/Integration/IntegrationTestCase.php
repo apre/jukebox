@@ -20,6 +20,7 @@ abstract class IntegrationTestCase extends TestCase
     {
         // Les clés étrangères suppriment aussi les playlists et les pistes.
         self::db()->exec('DELETE FROM users');
+        self::db()->exec('DELETE FROM login_attempts');
         $this->logOffset = Server::instance()->logSize();
     }
 
@@ -84,9 +85,12 @@ abstract class IntegrationTestCase extends TestCase
 
     protected function createUser(string $name): int
     {
+        // Calculé une fois : bcrypt est lent, et un coût réduit déclencherait un nouveau hachage.
+        static $hash = null;
+        $hash ??= password_hash(self::PASSWORD, PASSWORD_DEFAULT);
         self::execute(
             'INSERT INTO users (email, password_hash, display_name) VALUES (?, ?, ?)',
-            [$name . '@example.com', password_hash(self::PASSWORD, PASSWORD_BCRYPT, ['cost' => 4]), $name]
+            [$name . '@example.com', $hash, $name]
         );
         return (int) self::db()->lastInsertId();
     }

@@ -14,14 +14,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verify_csrf();
     $email = strtolower(trim(isset($_POST['email']) ? (string) $_POST['email'] : ''));
     $password = isset($_POST['password']) ? (string) $_POST['password'] : '';
-    $user = db_query('SELECT id, password_hash FROM users WHERE email = ? LIMIT 1', [$email])->fetch();
+    $ip = client_ip_key($_SERVER['REMOTE_ADDR']);
 
-    if ($user && password_verify($password, $user['password_hash'])) {
-        session_regenerate_id(true);
-        $_SESSION['user_id'] = (int) $user['id'];
-        redirect('index.php');
+    if (!register_login_attempt($email, $ip)) {
+        http_response_code(429);
+        header('Retry-After: ' . LOGIN_WINDOW);
+        $error = 'Trop de tentatives. Réessaie dans ' . (LOGIN_WINDOW / 60) . ' minutes.';
+    } else {
+        $user = db_query('SELECT id, password_hash FROM users WHERE email = ? LIMIT 1', [$email])->fetch();
+
+        if ($user && password_verify($password, $user['password_hash'])) {
+            clear_login_attempts($email, $ip);
+            // Seul moment où le mot de passe est connu : suit l’algorithme et le coût par défaut de PHP.
+            if (password_needs_rehash($user['password_hash'], PASSWORD_DEFAULT)) {
+                db_query('UPDATE users SET password_hash = ? WHERE id = ?', [password_hash($password, PASSWORD_DEFAULT), $user['id']]);
+            }
+            session_regenerate_id(true);
+            $_SESSION['user_id'] = (int) $user['id'];
+            redirect('index.php');
+        }
+        $error = 'Adresse e-mail ou mot de passe incorrect.';
     }
-    $error = 'Adresse e-mail ou mot de passe incorrect.';
 }
 
 render_header('Connexion');

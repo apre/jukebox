@@ -87,6 +87,58 @@ final class AccountTest extends IntegrationTestCase
         }
     }
 
+    private function tryLogin(string $email, string $password = 'mauvais-mot-de-passe'): int
+    {
+        return $this->visitor()->post('login.php', ['email' => $email, 'password' => $password])->status;
+    }
+
+    #[TestDox('Après 5 échecs, même le bon mot de passe est refusé, puis accepté 15 minutes plus tard')]
+    public function testAccountLimit(): void
+    {
+        $this->createUser('alice');
+        $this->createUser('bob');
+        for ($i = 0; $i < 5; $i++) {
+            self::assertSame(200, $this->tryLogin('alice@example.com'));
+        }
+        self::assertSame(429, $this->tryLogin('ALICE@example.com', self::PASSWORD));
+        self::assertSame(302, $this->tryLogin('bob@example.com', self::PASSWORD));
+
+        self::execute('UPDATE login_attempts SET attempted_at = attempted_at - 900');
+        self::assertSame(302, $this->tryLogin('alice@example.com', self::PASSWORD));
+    }
+
+    #[TestDox('Une connexion réussie remet le compteur à zéro')]
+    public function testSuccessResetsLimit(): void
+    {
+        $this->createUser('alice');
+        for ($i = 0; $i < 4; $i++) {
+            $this->tryLogin('alice@example.com');
+        }
+        self::assertSame(302, $this->tryLogin('alice@example.com', self::PASSWORD));
+        self::assertSame([], self::rows('SELECT id FROM login_attempts'));
+    }
+
+    #[TestDox('Une même IP est bloquée après 20 échecs sur des adresses différentes')]
+    public function testIpLimit(): void
+    {
+        for ($i = 0; $i < 20; $i++) {
+            self::assertSame(200, $this->tryLogin("inconnu$i@example.com"));
+        }
+        self::assertSame(429, $this->tryLogin('autre@example.com'));
+    }
+
+    #[TestDox('La connexion renforce un ancien hash')]
+    public function testRehash(): void
+    {
+        $this->createUser('alice');
+        self::execute('UPDATE users SET password_hash = ?', [password_hash(self::PASSWORD, PASSWORD_BCRYPT, ['cost' => 4])]);
+        $this->login('alice');
+
+        $hash = self::rows('SELECT password_hash FROM users')[0]['password_hash'];
+        self::assertFalse(password_needs_rehash($hash, PASSWORD_DEFAULT));
+        self::assertTrue(password_verify(self::PASSWORD, $hash));
+    }
+
     #[TestDox('La déconnexion ferme la session')]
     public function testLogout(): void
     {

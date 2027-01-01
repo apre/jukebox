@@ -1,4 +1,5 @@
--- Appliqué automatiquement par connect_inc.php quand la base est vide.
+-- Appliqué par connect_inc.php quand la table login_attempts, la dernière ajoutée,
+-- manque : base vide ou plus ancienne. Doit donc rester rejouable.
 -- Garde les mêmes tables et colonnes que schema.sql (MariaDB).
 BEGIN IMMEDIATE;
 
@@ -31,5 +32,14 @@ CREATE TABLE IF NOT EXISTS playlist (
   position INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_playlist_session_position ON playlist (fk_session, position);
+
+CREATE TABLE IF NOT EXISTS login_attempts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  ip TEXT NOT NULL,
+  email_hash TEXT NOT NULL,
+  attempted_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_login_attempts_ip ON login_attempts (ip, email_hash);
+CREATE INDEX IF NOT EXISTS idx_login_attempts_date ON login_attempts (attempted_at);
 
 COMMIT;

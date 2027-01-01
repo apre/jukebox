@@ -77,4 +77,12 @@ final class HelpersTest extends TestCase
     {
         self::assertSame($expected, truncate_text($title, 40));
     }
+
+    public function testClientIpKey(): void
+    {
+        self::assertSame('192.0.2.1', client_ip_key('192.0.2.1'));
+        self::assertSame('192.0.2.1', client_ip_key('::ffff:192.0.2.1'));
+        self::assertSame('2001:db8:1:2::', client_ip_key('2001:db8:1:2:aaaa::1'));
+        self::assertSame('', client_ip_key('invalide'));
+    }
 }

@@ -114,7 +114,7 @@ $playlist = load_playlist_or_exit($hash, true); // refuse les non-propriétaires
 ```
 
 - **SQL :** toujours des requêtes préparées, avec `db_query($sql, $params)`. Le SQL doit fonctionner sur SQLite et sur MariaDB : lance `make test-mysql` si tu modifies une requête.
-- **Schéma :** toute modification se fait dans `database/schema.sql` et dans `database/schema.sqlite.sql`. Une base existante n'est pas mise à jour automatiquement.
+- **Schéma :** toute modification se fait dans `database/schema.sql` et dans `database/schema.sqlite.sql`. Une base MariaDB existante n'est pas mise à jour automatiquement. Pour SQLite, une nouvelle table est ajoutée si tu mets son nom dans le contrôle de `connect_inc.php` ; une colonne ajoutée, non.
 - **HTML :** toute valeur affichée passe par `e()`.
 - **Nouvelle action :** ajoute-la à `writes()` dans `tests/Integration/AccessTest.php`. Les contrôles ci-dessus seront alors testés.
 - **Secrets :** uniquement dans `.env`, jamais dans le code ni dans `.env.example`. Un secret committé doit être révoqué : le supprimer dans un commit suivant ne suffit pas.

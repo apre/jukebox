@@ -16,6 +16,7 @@ Application PHP (SQLite ou MariaDB) pour créer des playlists de vidéos YouTube
 - Titres visibles limités à 40 caractères, avec titre complet dans l’info-bulle et le lecteur.
 - Contraintes anti-débordement sur mobile et balayage mesuré des titres trop longs au survol ou au focus, désactivé si le mouvement réduit est demandé.
 - Interface responsive en CSS et JavaScript natifs, sans jQuery Mobile.
+- Connexion limitée à 5 échecs par compte et par IP, et 20 par IP, sur 15 minutes.
 - Requêtes préparées, protection CSRF et contrôle de propriété sur chaque modification.
 
 ## Prérequis
@@ -120,6 +121,12 @@ Tant que les clés étrangères ne sont pas ajoutées, l’application supprime 
 Une page web ne peut pas garantir la continuation du son lorsque le navigateur passe en tâche de fond ou est fermé. Le système mobile peut suspendre ou terminer l’onglet, et le lecteur YouTube intégré peut interrompre la lecture. Chrome et Firefox peuvent continuer l’audio dans certains cas, mais ce comportement ne peut pas être forcé par le site.
 
 L’application utilise la Media Session API en meilleur effort pour afficher le titre, la pochette et les commandes lecture/pause/précédent/suivant sur les navigateurs compatibles. Cette API ne maintient pas le navigateur en vie et ne force pas le lecteur YouTube à continuer en tâche de fond. Une lecture garantie nécessite une application native avec un service audio au premier plan, ou l’application YouTube officielle selon les fonctions et l’abonnement disponibles sur l’appareil.
+
+## Limite de connexion
+
+Les échecs sont enregistrés dans la table `login_attempts` et purgés après 15 minutes. Une base SQLite existante reçoit la table automatiquement. **Sur une base MariaDB existante, importe `database/login_attempts.sql` avant de déployer**, sinon la connexion échoue.
+
+L’IP est celle de `REMOTE_ADDR`. Derrière un proxy inverse, configure le serveur web pour y rétablir l’IP du client (`mod_remoteip`, `real_ip`) ; sinon tous les visiteurs partagent la même limite.
 
 ## Sécurité importante
 

@@ -97,6 +97,53 @@ function verify_csrf()
     }
 }
 
+const LOGIN_WINDOW = 900; // secondes
+const LOGIN_MAX_PER_ACCOUNT = 5; // échecs par adresse e-mail et par IP
+const LOGIN_MAX_PER_IP = 20; // échecs par IP, toutes adresses confondues
+
+/** IP du client. Une IPv6 est réduite à son /64, qu’un seul abonné contrôle en entier. */
+function client_ip_key($ip)
+{
+    $bytes = @inet_pton((string) $ip);
+    if ($bytes === false) {
+        return '';
+    }
+    if (strlen($bytes) === 16) {
+        $bytes = strpos($bytes, str_repeat("\0", 10) . "\xff\xff") === 0
+            ? substr($bytes, 12)
+            : substr($bytes, 0, 8) . str_repeat("\0", 8);
+    }
+    return inet_ntop($bytes);
+}
+
+/**
+ * Enregistre une tentative de connexion ; renvoie false si la limite est atteinte.
+ * La tentative est comptée avant la vérification du mot de passe, pour que des
+ * requêtes simultanées ne contournent pas la limite. Un refus n’est pas compté :
+ * insister ne prolonge pas le blocage.
+ */
+function register_login_attempt($email, $ip)
+{
+    $now = time();
+    $email_hash = hash('sha256', $email);
+    db_query('DELETE FROM login_attempts WHERE attempted_at <= ?', [$now - LOGIN_WINDOW]);
+    db_query('INSERT INTO login_attempts (ip, email_hash, attempted_at) VALUES (?, ?, ?)', [$ip, $email_hash, $now]);
+    $id = (int) db()->lastInsertId();
+
+    $for_ip = (int) db_query('SELECT COUNT(*) FROM login_attempts WHERE ip = ?', [$ip])->fetchColumn();
+    $for_account = (int) db_query('SELECT COUNT(*) FROM login_attempts WHERE ip = ? AND email_hash = ?', [$ip, $email_hash])->fetchColumn();
+    if ($for_ip <= LOGIN_MAX_PER_IP && $for_account <= LOGIN_MAX_PER_ACCOUNT) {
+        return true;
+    }
+    db_query('DELETE FROM login_attempts WHERE id = ?', [$id]);
+    return false;
+}
+
+function clear_login_attempts($email, $ip)
+{
+    db_query('DELETE FROM login_attempts WHERE ip = ? AND email_hash = ?', [$ip, hash('sha256', $email)]);
+}
+
 function current_user()
 {
     static $loaded = false;
