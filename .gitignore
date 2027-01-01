@@ -1,0 +1,21 @@
+# Secrets : ne jamais committer
+.env
+.env.*
+!.env.example
+/config.php
+/config.*.php
+!/config.example.php
+
+# Base SQLite locale (et ses journaux)
+/database/*.sqlite
+/database/*.sqlite-*
+
+# Dépendances et cache de tests
+/vendor/
+/.phpunit.cache/
+
+# Éditeurs / OS
+.idea/
+.vscode/
+.DS_Store
+*.log

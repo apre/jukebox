@@ -1,191 +1,216 @@
 <?php
 
-include("./connect_inc.php");
-$url = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on' ? 'https' : 'http')
-     . '://'
-     . $_SERVER['HTTP_HOST']
-     . $_SERVER['REQUEST_URI'];
+require_once __DIR__ . '/bootstrap.php';
+require_once __DIR__ . '/layout.php';
 
-  $endreq_session = "`hash` = '".$_GET['session']."'";
+$user = current_user();
+$hash = isset($_GET['session']) && is_string($_GET['session']) ? trim($_GET['session']) : '';
+$playlist = null;
+$tracks = [];
+$playlists = [];
+$is_owner = false;
 
-// choix de session
-$req_sess="SELECT * FROM `sessions` WHERE ".$endreq_session." LIMIT 1";
-
-$res_sess = mysqli_query($con, $req_sess);
-$row_sess = mysqli_fetch_assoc($res_sess);
-
-$req_sess_list="SELECT * FROM `sessions` ";
-
-$res_sess_list = mysqli_query($con, $req_sess_list);
-while($row_sess_list = mysqli_fetch_assoc($res_sess_list))
-{
-  $list_playlists .= "<tr><th>
-  <a href='./index.php?session=".$row_sess_list['hash']."'>".$row_sess_list['nom']."</a></th><th>&nbsp;</th><th><a class='ui-btn ui-shadow ui-corner-all ui-icon-delete ui-btn-icon-notext ui-btn-b ui-btn-inline' href='tr_del_session.php?id=".$row_sess_list['id']."&session=".$_GET['session']."' target='_self'>".$row_sess_list['id']."</a></th></tr>";
+if ($hash !== '') {
+    $playlist = load_playlist_or_exit($hash);
+    $is_owner = is_playlist_owner($playlist, $user);
+    $tracks = playlist_tracks((int) $playlist['id']);
+} elseif ($user) {
+    $user_id = (int) $user['id'];
+    $playlists = db_query('SELECT s.*, u.display_name AS owner_name, (s.fk_user = ?) AS is_owner, (SELECT COUNT(*) FROM playlist p WHERE p.fk_session = s.id) AS track_count FROM sessions s LEFT JOIN users u ON u.id = s.fk_user WHERE s.fk_user = ? OR s.`public` = 1 ORDER BY is_owner DESC, s.nom ASC', [$user_id, $user_id])->fetchAll();
+} else {
+    $playlists = db_query('SELECT s.*, u.display_name AS owner_name, 0 AS is_owner, (SELECT COUNT(*) FROM playlist p WHERE p.fk_session = s.id) AS track_count FROM sessions s LEFT JOIN users u ON u.id = s.fk_user WHERE s.`public` = 1 ORDER BY s.nom ASC')->fetchAll();
 }
 
-$endreq = "WHERE `fk_session` = '".$row_sess['id']."' ";
-if((is_numeric($_POST['id']))||(is_numeric($_GET['id'])))
-{
-  $id = $_GET['id'];
-  if(!is_numeric($_GET['id']))
-  {
-    $id  = $_POST['id'];
-  }
-  $endreq .= "AND `id` = '".$id."'";
-}
-elseif($_GET["playlast"]=="1")
-{
-  $endreq .= "ORDER BY id DESC";
-}
-else {
-  $endreq .= "ORDER BY RAND()";
-}
-
-$req="SELECT * FROM `playlist` ".$endreq." LIMIT 1";
-
-$res = mysqli_query($con, $req);
-$row = mysqli_fetch_assoc($res);
-
-$req_l="SELECT * FROM `playlist` WHERE `fk_session` = '".$row_sess['id']."' ORDER BY `id` DESC";
-
-$res_l = mysqli_query($con, $req_l);
-$str_l ="";
-$k=0;
-while($row_l = mysqli_fetch_assoc($res_l))
-{
-  $k++;
-  $duree_m = floor($row_l['duree']/60);
-  $duree_s = $row_l['duree'] - ($duree_m*60);
-  $titre = $row_l['title'];
-  $str_list .= "<tr><td style='text-align:center;width:90%' >
-  <form target='_self' method='POST' action='index.php?session=".$_GET['session']."'>
-      <input type='submit' data-icon='carat-r' style='height:80%;font-size:15px;width:200px;' value='".$titre." | ".$duree_m.":".$duree_s."'>
-      <input type='hidden' name='id' value='".$row_l['id']."'>
-  </form></td>";
-  $str_list .= "<td style='text-align:center;width:10%;vertical-align:middle;' ><a class='ui-btn ui-shadow ui-corner-all ui-icon-delete ui-btn-icon-notext ui-btn-b' href='tr_del_playlist.php?id=".$row_l['id']."&session=".$_GET['session']."' target='_self'>".$row_l['id']."</a></td>";
-
-  $str_list .= "</tr>";
-
-  $str_list_light .= '<li><a target="_self" href="./index.php?session='.$_GET['session'].'&id='.$row_l['id'].'">'.$titre.'<span class="ui-li-count">'.$duree_m.':'.$duree_s.'</span></a></li>';
-}
-
-
- ?>
-<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN"
-        "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
-<html xmlns="http://www.w3.org/1999/xhtml">
-
-<head>
-
-  <script type="text/javascript">
-        function RedirectionJavascript(){
-          document.location.href="./index.php?session=<?=$_GET['session']?>";
-        }
-     </script>
-   <meta name="viewport" content="width=device-width, initial-scale=1">
-     <link rel="stylesheet" href="http://fonts.googleapis.com/css?family=Open+Sans:300,400,700">
-   <link rel="stylesheet" href="./jquery/css/themes/default/jquery.mobile-1.4.5.min.css">
-   <link rel="stylesheet" href="./jquery/_assets/css/jqm-demos.css">
-   <script src="./jquery/js/jquery.js"></script>
-   <script src="./jquery/_assets/js/index.js"></script>
-   <script src="./jquery/js/jquery.mobile-1.4.5.min.js"></script>
-   <style>
-
-
-
-   </style>
-  </head>
-  <?php if($k>0){ ?>
-  <body onLoad="setTimeout('RedirectionJavascript()', <?=$row['duree']?>000)">
-  <?php } ?>
-  <?php if(!empty($str_list)){
-    ?>
-  <iframe id="ytplayer" type="text/html" width="100%" height="350"
-    src="https://www.youtube.com/embed/<?=$row['yt_code']?>?autoplay=1&origin=http://example.com"
-    frameborder="1"></iframe>
-  <?php }?>
-&nbsp;&nbsp;<a href="./index.php?session=<?=$_GET['session']?>" target='_self' class="ui-btn ui-corner-all ui-shadow ui-btn-inline ui-icon-refresh ui-btn-icon-left ui-btn-b" data-transition="pop">AUTRE</a>
-<a href="./index_play.php?session=<?=$_GET['session']?>&adm=<?=$_GET['adm']?>" target='_self' class="ui-btn ui-corner-all ui-shadow ui-btn-inline ui-icon-eye ui-btn-icon-left ui-btn" data-transition="pop">&nbsp;</a>
-    <a href="#popup_titres" data-rel="popup" data-position-to="window" class="ui-btn ui-corner-all ui-shadow ui-btn-inline ui-icon-plus ui-btn-icon-left ui-btn-a" data-transition="pop">&nbsp;</a>
-    <div data-role="popup" id="popup_titres" data-theme="a" class="ui-corner-all">
-
-            <div style="padding:10px 20px;">
-                <h3>Entrer un nouveau lien</h3>
-                <form target='_self' action="./play_tr.php" method="POST">
-                 <input class="in" type="text" name="url" placeholder="https://www.youtube.com/watch?v=IwOfCgkyEj0">
-                 <input class="in" type="hidden" name="session" value="<?=$_GET['session']?>"><br/>
-                 <input class="ui-btn ui-corner-all ui-shadow ui-btn-b ui-btn-icon-left ui-icon-check" type="submit" value="GO">
-              </form>
-            </div>
-
-
-    </div>
-
-    <?php if($_GET['adm'] == "1"){?>
-    <a href="#popup_session" data-rel="popup" data-position-to="window" class="ui-btn ui-corner-all ui-shadow ui-btn-inline ui-icon-bullets ui-btn-icon-left ui-btn-a" data-transition="pop">Créer une playlist</a>
-    <div data-role="popup" id="popup_session" data-theme="a" class="ui-corner-all">
-
-            <div style="padding:10px 20px;">
-                <h3>Créer une nouvelle playlist</h3>
-                <form target='_self' action="./tr_session.php" method="POST">
-                 <input class="in" type="text" name="nom" placeholder="le nom de la session">
-                  <br/><br/>
-                  <label for="slider2"><b>Playlist publique ?</b></label>
-                  <select name="public" id="slider2" data-role="slider">
-                      <option value="0">Non</option>
-                      <option value="1">Oui</option>
-                  </select>
-                  <input type="hidden" value="<?=$_GET['session']?>" name="session">
-                 <input class="ui-btn ui-corner-all ui-shadow ui-btn-b ui-btn-icon-left ui-icon-check" type="submit" value="Je crée ma playlist">
-              </form>
-            </div>
-
-
-    </div>
-
-    <a href="#popup_session_list" data-rel="popup" data-position-to="window" class="ui-btn ui-corner-all ui-shadow ui-btn-inline ui-icon-bullets ui-btn-icon-left ui-btn-a" data-transition="pop">Playlists</a>
-    <div data-role="popup" id="popup_session_list" data-theme="a" class="ui-corner-all">
-
-            <div style="padding:10px 20px;">
-
-
-              <ul>
-                  <table id="table-custom-3" class="ui-body-d ui-shadow " data-column-btn-theme="b" width="100%" >
-                <?=$list_playlists?>
-                </table>
-              </ul>
-            </div>
-
-
-    </div>
-  <?php }
-else{
-
+render_header($playlist ? $playlist['nom'] : ($user ? 'Tes playlists' : 'Playlists publiques'), $user);
 ?>
-<a target="_self" href="<?=$url?>&adm=1"  data-rel="popup" data-position-to="window" class="ui-btn ui-corner-all ui-shadow ui-btn-inline ui-icon-gear ui-btn-icon-left ui-btn-a" data-transition="pop">&nbsp;</a>
+<?php if ($playlist): ?>
+  <div class="page-heading">
+    <div>
+      <a class="back-link" href="index.php">← Toutes les playlists</a>
+      <h1><?= e($playlist['nom']) ?></h1>
+      <p class="muted">Par <?= e($playlist['owner_name'] ?: 'Compte historique') ?> · <?= count($tracks) ?> titre<?= count($tracks) > 1 ? 's' : '' ?></p>
+    </div>
+    <span class="visibility <?= (int) $playlist['public'] === 1 ? 'visibility-public' : 'visibility-private' ?>"><?= (int) $playlist['public'] === 1 ? 'Publique' : 'Privée' ?></span>
+  </div>
 
-<?php
-}
-   ?>
+  <section class="player-section" aria-label="Lecteur vidéo">
+    <?php if ($tracks): ?>
+      <div class="player-frame"><div id="youtube-player"></div></div>
+    <?php else: ?>
+      <div class="player-frame player-empty">Ajoute une vidéo pour lancer la lecture.</div>
+    <?php endif; ?>
+    <div class="player-toolbar<?= $is_owner && (int) $playlist['public'] === 1 ? ' has-share' : '' ?>">
+      <button id="play-toggle" class="button button-small" type="button" <?= $tracks ? '' : 'disabled' ?>>Lecture / pause</button>
+      <button id="next-track" class="button button-secondary button-small" type="button" <?= $tracks ? '' : 'disabled' ?>>Vidéo suivante</button>
+      <div class="mode-switch" role="group" aria-label="Mode de lecture">
+        <button class="mode-button active" type="button" data-mode="sequential" aria-pressed="true" <?= $tracks ? '' : 'disabled' ?>>Dans l’ordre</button>
+        <button class="mode-button" type="button" data-mode="random" aria-pressed="false" <?= $tracks ? '' : 'disabled' ?>>Aléatoire</button>
+      </div>
+      <?php if ($is_owner): ?>
+        <button id="discovery-toggle" class="button button-secondary button-small" type="button" aria-label="Ajouter / rechercher" title="Ajouter / rechercher" aria-expanded="false" aria-controls="discovery-panel">
+          <svg class="button-icon" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          <span>Ajouter</span>
+        </button>
+        <?php if ((int) $playlist['public'] === 1): ?>
+          <button id="copy-share" class="button button-secondary button-small share-button" type="button" data-hash="<?= e($hash) ?>">
+            <svg class="button-icon" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="12" cy="3" r="2" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="4" cy="8" r="2" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="12" cy="13" r="2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="m5.8 7.1 4.4-3.2M5.8 8.9l4.4 3.2" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
+            <span class="share-button-label">Partager</span>
+          </button>
+        <?php endif; ?>
+        <div class="management-actions">
+          <form method="post" action="tr_visibility.php">
+            <?= csrf_field() ?>
+            <input type="hidden" name="session" value="<?= e($hash) ?>">
+            <input type="hidden" name="public" value="<?= (int) $playlist['public'] === 1 ? '0' : '1' ?>">
+            <button class="button button-secondary button-small" type="submit"><?= (int) $playlist['public'] === 1 ? 'Rendre privée' : 'Rendre publique' ?></button>
+          </form>
+          <form method="post" action="tr_del_session.php" data-confirm="Supprimer définitivement cette playlist et toutes ses vidéos ?">
+            <?= csrf_field() ?>
+            <input type="hidden" name="session" value="<?= e($hash) ?>">
+            <button class="button button-danger button-small" type="submit" aria-label="Supprimer la playlist" title="Supprimer la playlist">Supprimer</button>
+          </form>
+        </div>
+      <?php endif; ?>
+    </div>
+    <p id="now-playing" class="now-playing" aria-live="polite"><?= $tracks ? 'Appuie sur Lecture / pause pour commencer.' : 'La playlist est vide.' ?></p>
+  </section>
 
-<div>
-<?php if($_GET['adm'] != "1"){?>
-  <ul data-role="listview" data-filter="true" data-filter-placeholder="Search ..." data-inset="true">
-    <?=$str_list_light?>
-</ul>
-<?php }
-else{?>
-      <table data-role="table" id="table-custom-2" data-mode="reflow" class="ui-responsive table-stripe" data-filter="true" >
-        <thead>
-          <tr>
+  <?php if ($is_owner): ?>
+    <section id="discovery-panel" class="discovery-panel" aria-label="Ajouter et rechercher des vidéos" hidden>
+    <section class="add-track-compact" aria-label="Ajouter une vidéo YouTube par URL">
+      <form class="add-track-form" method="post" action="play_tr.php">
+        <?= csrf_field() ?>
+        <input type="hidden" name="session" value="<?= e($hash) ?>">
+        <label class="sr-only" for="youtube-url">Ajouter une vidéo YouTube</label>
+        <input id="youtube-url" type="text" name="url" placeholder="Ajouter une vidéo YouTube (URL)…" required>
+        <button class="button button-small" type="submit">Ajouter</button>
+      </form>
+    </section>
 
-          </tr>
-        </thead>
-        <tbody>
-          <?=$str_list?>
-        </tbody>
-</table>
-<?php }?>
-</div>
-</body>
-</html>
+    <section class="youtube-discovery" aria-labelledby="youtube-discovery-title">
+      <h2 id="youtube-discovery-title">Rechercher sur YouTube</h2>
+      <form id="youtube-search-form" class="add-track-form youtube-search-form" method="post" action="youtube_search.php">
+        <?= csrf_field() ?>
+        <input type="hidden" name="session" value="<?= e($hash) ?>">
+        <label class="sr-only" for="youtube-search-query">Rechercher un titre ou un artiste sur YouTube</label>
+        <input id="youtube-search-query" type="search" name="q" minlength="2" maxlength="100" placeholder="Titre, artiste, mots-clés…" autocomplete="off" required>
+        <button id="youtube-search-submit" class="button button-small" type="submit">Rechercher</button>
+      </form>
+      <p id="youtube-search-status" class="muted" aria-live="polite"></p>
+      <div id="youtube-search-results" class="youtube-search-results"></div>
+      <section id="direct-player" class="direct-player" aria-label="Lecture directe" hidden>
+        <div class="direct-player-heading">
+          <h2 id="direct-player-title" class="title-scroll" data-full-title="" title=""><span class="title-scroll-text"></span></h2>
+          <button id="direct-player-close" class="button button-small button-quiet" type="button">Fermer</button>
+        </div>
+        <div class="player-frame">
+          <iframe id="direct-player-frame" title="Lecture directe YouTube" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
+        </div>
+      </section>
+    </section>
+    </section>
+
+  <?php endif; ?>
+
+  <section class="tracks-section">
+    <div class="tracks-tools">
+      <div class="section-heading">
+        <h2>Rechercher</h2>
+      </div>
+      <?php if ($tracks): ?>
+        <div class="track-search">
+          <label class="sr-only" for="track-search-input">Rechercher dans cette playlist</label>
+          <div class="track-search-controls">
+            <input type="search" id="track-search-input" placeholder="Titre ou artiste…" autocomplete="off" role="combobox" aria-autocomplete="list" aria-haspopup="listbox" aria-expanded="false" aria-controls="track-search-results">
+            <button type="button" id="track-search-clear" class="button button-quiet">Effacer</button>
+            <div id="track-search-results" class="track-search-results" role="listbox" hidden></div>
+          </div>
+          <p id="track-search-count" class="muted" aria-live="polite"></p>
+        </div>
+      <?php endif; ?>
+    </div>
+    <p id="reorder-status" class="muted" aria-live="polite"></p>
+    <?php if ($tracks): ?>
+      <ol id="track-list" class="track-list">
+        <?php foreach ($tracks as $index => $track): ?>
+          <li class="track-item" data-id="<?= (int) $track['id'] ?>">
+            <?php if ($is_owner): ?>
+              <div class="reorder-controls">
+                <span class="drag-handle" title="Glisser pour réordonner" aria-hidden="true">↕</span>
+                <div class="move-buttons">
+                  <button class="move-track" type="button" data-direction="up" aria-label="Monter <?= e($track['title']) ?>" title="Monter">↑</button>
+                  <button class="move-track" type="button" data-direction="down" aria-label="Descendre <?= e($track['title']) ?>" title="Descendre">↓</button>
+                </div>
+              </div>
+            <?php endif; ?>
+            <span class="track-position"><?= $index + 1 ?></span>
+            <button class="track-play" type="button" data-track-id="<?= (int) $track['id'] ?>" aria-label="Lire <?= e($track['title']) ?>">
+              <span class="track-title title-scroll" title="<?= e($track['title']) ?>" data-full-title="<?= e($track['title']) ?>"><span class="title-scroll-text"><?= e(truncate_text($track['title'], 40)) ?></span></span>
+              <span class="track-duration"><?= e(format_duration($track['duree'])) ?></span>
+            </button>
+            <?php if ($is_owner): ?>
+              <form method="post" action="tr_del_playlist.php" data-confirm="Supprimer cette vidéo de la playlist ?">
+                <?= csrf_field() ?>
+                <input type="hidden" name="session" value="<?= e($hash) ?>">
+                <input type="hidden" name="id" value="<?= (int) $track['id'] ?>">
+                <button class="button button-quiet delete-button" type="submit">Supprimer</button>
+              </form>
+            <?php endif; ?>
+          </li>
+        <?php endforeach; ?>
+      </ol>
+    <?php else: ?>
+      <div class="empty-state">Cette playlist ne contient encore aucune vidéo.</div>
+    <?php endif; ?>
+  </section>
+
+  <?php
+  $client_tracks = array_map(function ($track) {
+      return [
+          'id' => (int) $track['id'],
+          'title' => (string) $track['title'],
+          'videoId' => (string) $track['yt_code'],
+          'duration' => (int) $track['duree'],
+      ];
+  }, $tracks);
+  ?>
+  <script>
+    window.JUKEBOX = <?= json_encode([
+        'playlistHash' => $hash,
+        'playlistName' => (string) $playlist['nom'],
+        'ownerName' => (string) ($playlist['owner_name'] ?: 'Jukebox'),
+        'tracks' => $client_tracks,
+        'isOwner' => $is_owner,
+        'csrf' => $is_owner ? csrf_token() : '',
+        'reorderUrl' => 'tr_reorder.php',
+    ], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE) ?>;
+  </script>
+<?php else: ?>
+  <?php if (!$user): ?>
+    <section class="hero">
+      <p class="eyebrow">Ton jukebox YouTube</p>
+      <h1>Écoute les playlists publiques.</h1>
+      <p>Connecte-toi pour créer tes propres playlists et gérer leur visibilité.</p>
+      <a class="button" href="register.php">Créer gratuitement un compte</a>
+    </section>
+  <?php endif; ?>
+
+  <section class="playlist-section">
+    <div class="section-heading"><h2><?= $user ? 'Playlists accessibles' : 'Playlists publiques' ?></h2></div>
+    <?php if ($playlists): ?>
+      <div class="playlist-grid">
+        <?php foreach ($playlists as $item): ?>
+          <article class="playlist-card">
+            <span class="visibility <?= (int) $item['public'] === 1 ? 'visibility-public' : 'visibility-private' ?>"><?= (int) $item['public'] === 1 ? 'Publique' : 'Privée' ?></span>
+            <h3><a href="index.php?session=<?= e(rawurlencode($item['hash'])) ?>"><?= e($item['nom']) ?></a></h3>
+            <p class="muted">Par <?= e($item['owner_name'] ?: 'Compte historique') ?> · <?= (int) $item['track_count'] ?> titre<?= (int) $item['track_count'] > 1 ? 's' : '' ?></p>
+            <a class="card-link" href="index.php?session=<?= e(rawurlencode($item['hash'])) ?>">Ouvrir la playlist →</a>
+          </article>
+        <?php endforeach; ?>
+      </div>
+    <?php else: ?>
+      <div class="empty-state"><?= $user ? 'Crée ta première playlist avec le bouton + du header.' : 'Aucune playlist publique pour le moment.' ?></div>
+    <?php endif; ?>
+  </section>
+<?php endif; ?>
+<?php render_footer(); ?>

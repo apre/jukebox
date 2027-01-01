@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Outil d'administration. En production, config.php suffit ; en local, dotenvx charge .env.
+set -euo pipefail
+root="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
+
+# asdf choisit les versions d'après le dossier courant ; admin.php revient ensuite au dossier d'appel.
+export JUKEBOX_CALLER_DIR="$PWD"
+cd "$root"
+
+if [ ! -e "$root/config.php" ] && [ -e "$root/.env" ]; then
+  # Sans .env, l'outil pourrait viser une autre base que l'application.
+  command -v dotenvx >/dev/null || { echo ".env existe mais dotenvx est introuvable : lance make setup, ou crée config.php." >&2; exit 1; }
+  exec dotenvx run --quiet --strict -f "$root/.env" -- php "$root/bin/admin.php" "$@"
+fi
+exec php "$root/bin/admin.php" "$@"
