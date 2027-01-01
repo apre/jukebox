@@ -139,6 +139,22 @@ final class AccountTest extends IntegrationTestCase
         self::assertTrue(password_verify(self::PASSWORD, $hash));
     }
 
+    #[TestDox('Un compte inconnu ne répond pas plus vite qu’un mauvais mot de passe')]
+    public function testLoginTiming(): void
+    {
+        $this->createUser('alice');
+        $fastest = ['alice@example.com' => INF, 'inconnu@example.com' => INF];
+        for ($i = 0; $i < 3; $i++) {
+            foreach (array_keys($fastest) as $email) {
+                $start = microtime(true);
+                $this->tryLogin($email);
+                $fastest[$email] = min($fastest[$email], microtime(true) - $start);
+            }
+        }
+        // Marge large : sans hachage factice, l’écart est d’un facteur 10 ou plus.
+        self::assertGreaterThan($fastest['alice@example.com'] / 2, $fastest['inconnu@example.com']);
+    }
+
     #[TestDox('La déconnexion ferme la session')]
     public function testLogout(): void
     {

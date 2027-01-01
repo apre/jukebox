@@ -33,6 +33,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $_SESSION['user_id'] = (int) $user['id'];
             redirect('index.php');
         }
+        if (!$user) {
+            // Hachage factice, aussi long qu’une vérification : le délai de réponse
+            // ne doit pas révéler qu’aucun compte n’utilise cette adresse.
+            password_hash('factice', PASSWORD_DEFAULT);
+        }
         $error = 'Adresse e-mail ou mot de passe incorrect.';
     }
 }
