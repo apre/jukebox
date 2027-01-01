@@ -144,6 +144,12 @@ function clear_login_attempts($email, $ip)
     db_query('DELETE FROM login_attempts WHERE ip = ? AND email_hash = ?', [$ip, hash('sha256', $email)]);
 }
 
+/** Un compte désactivé (bin/admin) ne peut plus se connecter et perd sa session en cours. */
+function is_user_disabled($user_id)
+{
+    return db_query('SELECT 1 FROM disabled_users WHERE fk_user = ?', [$user_id])->fetchColumn() !== false;
+}
+
 function current_user()
 {
     static $loaded = false;
@@ -160,6 +166,9 @@ function current_user()
 
     $id = (int) $_SESSION['user_id'];
     $user = db_query('SELECT id, email, display_name FROM users WHERE id = ? LIMIT 1', [$id])->fetch() ?: null;
+    if ($user && is_user_disabled($id)) {
+        $user = null;
+    }
 
     if (!$user) {
         unset($_SESSION['user_id']);

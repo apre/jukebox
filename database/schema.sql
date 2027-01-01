@@ -46,3 +46,10 @@ CREATE TABLE `login_attempts` (
   KEY `idx_login_attempts_ip` (`ip`, `email_hash`),
   KEY `idx_login_attempts_date` (`attempted_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE `disabled_users` (
+  `fk_user` int(11) NOT NULL,
+  `disabled_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`fk_user`),
+  CONSTRAINT `fk_disabled_users_user` FOREIGN KEY (`fk_user`) REFERENCES `users` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

@@ -29,16 +29,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (password_needs_rehash($user['password_hash'], PASSWORD_DEFAULT)) {
                 db_query('UPDATE users SET password_hash = ? WHERE id = ?', [password_hash($password, PASSWORD_DEFAULT), $user['id']]);
             }
-            session_regenerate_id(true);
-            $_SESSION['user_id'] = (int) $user['id'];
-            redirect('index.php');
+            if (!is_user_disabled($user['id'])) {
+                session_regenerate_id(true);
+                $_SESSION['user_id'] = (int) $user['id'];
+                redirect('index.php');
+            }
+            // Affiché seulement avec le bon mot de passe : ne révèle rien à un tiers.
+            $error = 'Ce compte est désactivé.';
+        } else {
+            $error = 'Adresse e-mail ou mot de passe incorrect.';
         }
         if (!$user) {
             // Hachage factice, aussi long qu’une vérification : le délai de réponse
             // ne doit pas révéler qu’aucun compte n’utilise cette adresse.
             password_hash('factice', PASSWORD_DEFAULT);
         }
-        $error = 'Adresse e-mail ou mot de passe incorrect.';
     }
 }
 

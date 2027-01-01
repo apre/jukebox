@@ -25,7 +25,7 @@ function connect_database($prefix = '')
         // Attente, en secondes, quand une autre requête est en train d’écrire.
         $pdo->setAttribute(PDO::ATTR_TIMEOUT, 5);
         $pdo->exec('PRAGMA foreign_keys = ON');
-        if (!$pdo->query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'login_attempts'")->fetchColumn()) {
+        if (!$pdo->query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'disabled_users'")->fetchColumn()) {
             $pdo->exec(file_get_contents(__DIR__ . '/database/schema.sqlite.sql'));
         }
         return $pdo;

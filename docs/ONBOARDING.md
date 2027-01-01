@@ -93,6 +93,7 @@ Il n'y a pas de framework : chaque URL correspond à un fichier PHP à la racine
 | `login.php`, `register.php`, `logout.php` | Comptes |
 | `tr_*.php`, `play_tr.php` | Actions qui modifient les données |
 | `youtube_search.php` | Recherche YouTube (JSON) |
+| `bin/admin` | Administration en ligne de commande (`bin/admin.php`) : comptes, playlists, statistiques |
 | `assets/` | CSS et JavaScript, sans étape de compilation |
 | `database/` | Schéma et scripts de migration |
 | `tests/` | Tests unitaires, tests d'intégration et leurs outils |

@@ -19,6 +19,21 @@ final class Server
         return self::$instance ??= new self();
     }
 
+    /** Variables qui branchent un processus PHP sur la base de test. */
+    public static function environment(): array
+    {
+        return [
+            'DB_DRIVER' => getenv('TEST_DB_DRIVER'),
+            'DB_PATH' => (string) getenv('TEST_DB_PATH'),
+            'DB_HOST' => getenv('TEST_DB_HOST'),
+            'DB_PORT' => getenv('TEST_DB_PORT'),
+            'DB_NAME' => getenv('TEST_DB_NAME'),
+            'DB_USER' => getenv('TEST_DB_USER'),
+            'DB_PASS' => getenv('TEST_DB_PASS'),
+            'YOUTUBE_API_KEY' => 'fausse-cle',
+        ];
+    }
+
     private function __construct()
     {
         $root = dirname(__DIR__, 2);
@@ -40,16 +55,7 @@ final class Server
             [['file', '/dev/null', 'r'], ['file', $this->logFile, 'a'], ['file', $this->logFile, 'a']],
             $pipes,
             $root,
-            [
-                'DB_DRIVER' => getenv('TEST_DB_DRIVER'),
-                'DB_PATH' => (string) getenv('TEST_DB_PATH'),
-                'DB_HOST' => getenv('TEST_DB_HOST'),
-                'DB_PORT' => getenv('TEST_DB_PORT'),
-                'DB_NAME' => getenv('TEST_DB_NAME'),
-                'DB_USER' => getenv('TEST_DB_USER'),
-                'DB_PASS' => getenv('TEST_DB_PASS'),
-                'YOUTUBE_API_KEY' => 'fausse-cle',
-            ]
+            self::environment()
         );
         if ($process === false) {
             throw new RuntimeException('Le serveur de test ne démarre pas.');

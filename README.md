@@ -128,6 +128,29 @@ Les échecs sont enregistrés dans la table `login_attempts` et purgés après 1
 
 L’IP est celle de `REMOTE_ADDR`. Derrière un proxy inverse, configure le serveur web pour y rétablir l’IP du client (`mod_remoteip`, `real_ip`) ; sinon tous les visiteurs partagent la même limite.
 
+## Administration
+
+`bin/admin` gère le serveur en ligne de commande. Il lit `.env` s’il existe, sinon les variables `DB_*` de l’environnement : vérifie la base visée avec `bin/admin stats`.
+
+```bash
+bin/admin                                  # toutes les commandes
+bin/admin users --search=alice
+bin/admin user:disable alice@example.com
+bin/admin user:delete alice@example.com    # demande confirmation, sauf avec --yes
+bin/admin playlists                        # avec leur propriétaire
+bin/admin stats
+bin/admin backup                           # copie SQLite dans database/
+```
+
+Il permet aussi de créer un compte, remplacer un mot de passe, transférer, masquer ou supprimer une playlist, lever un blocage de connexion et contrôler la cohérence de la base. Les commandes de lecture, sauf l’aide, acceptent `--json`.
+
+- Un compte désactivé est déconnecté immédiatement et ne peut plus se connecter. Ses données sont conservées et ses playlists publiques restent visibles.
+- Remplacer un mot de passe ne ferme pas les sessions déjà ouvertes.
+- Avec SQLite, lance l’outil avec l’utilisateur du serveur web (`sudo -u www-data bin/admin …`), pour que les fichiers créés lui restent accessibles.
+- Une sauvegarde contient les adresses e-mail et les mots de passe hachés : ne la laisse pas dans un dossier public.
+
+Une base SQLite existante reçoit la table `disabled_users` automatiquement. **Sur une base MariaDB existante, importe `database/disabled_users.sql` avant de déployer**, sinon la connexion échoue.
+
 ## Sécurité importante
 
 L’historique initial contenait des identifiants MariaDB et une clé API YouTube en clair. Révoque et régénère ces identifiants même s’ils ont été retirés des fichiers actuels. Leur suppression dans un nouveau commit ne les efface pas de l’historique Git.
