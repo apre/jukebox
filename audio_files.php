@@ -2,7 +2,7 @@
 
 /**
  * Audio hors connexion, côté site : fichiers chiffrés envoyés par l’utilisateur avec
- * bin/jb. Chargé par api.php et bin/admin. Le site ne voit ni l’audio en clair, ni
+ * bin/jb. Chargé par api.php, index.php et bin/admin. Le site ne voit ni l’audio en clair, ni
  * le nom ou l’origine du fichier, ni aucune clé.
  */
 
@@ -104,6 +104,15 @@ function audio_tracks($user_id, $all)
         $track['size'] = (int) $track['size'];
         return $track;
     }, $tracks);
+}
+
+/** Vidéos du compte qui ont un fichier, en clés ; null si la fonction lui est fermée. */
+function audio_ready_codes($user_id)
+{
+    if (!is_audio_enabled() || (int) db_query('SELECT offline_audio FROM users WHERE id = ?', [$user_id])->fetchColumn() !== 1) {
+        return null;
+    }
+    return array_flip(db_query("SELECT yt_code FROM audio_files WHERE fk_user = ? AND status = 'ready'", [$user_id])->fetchAll(PDO::FETCH_COLUMN));
 }
 
 /**

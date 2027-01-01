@@ -1071,6 +1071,14 @@ input[readonly] {
   font-variant-numeric: tabular-nums;
 }
 
+/* Place gardée même sans fichier : les durées restent alignées. */
+.track-audio {
+  width: 1rem;
+  flex: none;
+  color: var(--primary);
+  line-height: 0;
+}
+
 .track-item form {
   flex: none;
   margin: 0;

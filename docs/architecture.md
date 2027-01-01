@@ -130,4 +130,6 @@ bin/jb ls --json         # toutes les commandes acceptent --json
 bin/jb logout
 ```
 
+Sur le site, une note de musique marque les titres qui ont un fichier, dans tes propres playlists seulement.
+
 **Sauvegarde le secret** dont le chemin s’affiche au premier envoi. Sans lui, tous les titres sont à envoyer de nouveau, après `bin/jb reset`. Pour utiliser un second ordinateur, copie ce fichier au même endroit.

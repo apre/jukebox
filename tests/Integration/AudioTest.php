@@ -197,6 +197,30 @@ final class AudioTest extends IntegrationTestCase
         self::assertSame('ready', $this->call(['action' => 'tracks'])->json()[0]['status']);
     }
 
+    #[TestDox('La page marque les titres qui ont un fichier, pour leur propriétaire seulement')]
+    public function testMarker(): void
+    {
+        $alice = $this->createAllowedUser('alice');
+        $this->createAllowedUser('bob');
+        $playlist = $this->createPlaylist($alice, true, ['Avec', 'Sans']);
+        self::execute('UPDATE playlist SET yt_code = ? WHERE id = ?', ['crblDrrcunQ', $playlist['tracks'][1]]);
+        $page = 'index.php?session=' . $playlist['hash'];
+        $marks = static fn (Response $response): int => substr_count($response->body, 'aria-label="Fichier audio présent"');
+        $browser = $this->login('alice');
+        self::assertSame(0, $marks($browser->get($page)));
+
+        $this->connect('alice');
+        self::assertSame(204, $this->upload($playlist['tracks'][0], self::encrypted())->status);
+        $body = $browser->get($page);
+        self::assertSame(1, $marks($body));
+        self::assertLessThan(strpos($body->body, 'data-id="' . $playlist['tracks'][1] . '"'), strpos($body->body, 'Fichier audio présent'));
+        self::assertSame(0, $marks($this->login('bob')->get($page)));
+        self::assertSame(0, $marks($this->visitor()->get($page)));
+
+        Server::configure([]);
+        self::assertStringNotContainsString('track-audio', $browser->get($page)->body);
+    }
+
     #[TestDox('Supprime un fichier, et lui seul ; le titre peut en recevoir un autre')]
     public function testDelete(): void
     {

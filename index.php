@@ -3,6 +3,7 @@
 require_once __DIR__ . '/bootstrap.php';
 require_once __DIR__ . '/layout.php';
 require_once __DIR__ . '/spotify.php';
+require_once __DIR__ . '/audio_files.php';
 
 $user = current_user();
 $hash = isset($_GET['session']) && is_string($_GET['session']) ? trim($_GET['session']) : '';
@@ -10,11 +11,13 @@ $playlist = null;
 $tracks = [];
 $playlists = [];
 $is_owner = false;
+$audio_codes = null; // null : pas de repère. Les fichiers ne regardent que leur propriétaire.
 
 if ($hash !== '') {
     $playlist = load_playlist_or_exit($hash);
     $is_owner = is_playlist_owner($playlist, $user);
     $tracks = playlist_tracks((int) $playlist['id']);
+    $audio_codes = $is_owner ? audio_ready_codes((int) $user['id']) : null;
 } elseif ($user) {
     $user_id = (int) $user['id'];
     $playlists = db_query('SELECT s.*, u.display_name AS owner_name, (s.fk_user = ?) AS is_owner, (SELECT COUNT(*) FROM playlist p WHERE p.fk_session = s.id) AS track_count FROM sessions s LEFT JOIN users u ON u.id = s.fk_user WHERE s.fk_user = ? OR s.`public` = 1 ORDER BY is_owner DESC, s.nom ASC', [$user_id, $user_id])->fetchAll();
@@ -174,6 +177,13 @@ render_header($playlist ? $playlist['nom'] : ($user ? 'Tes playlists' : 'Playlis
               <span class="track-title title-scroll" title="<?= e($track['title']) ?>" data-full-title="<?= e($track['title']) ?>"><span class="title-scroll-text"><?= e(truncate_text($track['title'], 40)) ?></span></span>
               <span class="track-duration"><?= e(format_duration($track['duree'])) ?></span>
             </button>
+            <?php if ($audio_codes !== null): ?>
+              <span class="track-audio">
+                <?php if (isset($audio_codes[(string) $track['yt_code']])): ?>
+                  <svg width="16" height="16" viewBox="0 0 16 16" role="img" aria-label="Fichier audio présent"><title>Fichier audio présent</title><path d="M6 12V3l7-1.5v9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><circle cx="4.25" cy="12" r="1.9" fill="currentColor"/><circle cx="11.25" cy="10.5" r="1.9" fill="currentColor"/></svg>
+                <?php endif; ?>
+              </span>
+            <?php endif; ?>
             <?php if ($is_owner): ?>
               <form method="post" action="tr_del_playlist.php" data-confirm="Supprimer cette vidéo de la playlist ?">
                 <?= csrf_field() ?>
