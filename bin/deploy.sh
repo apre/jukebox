@@ -69,7 +69,7 @@ mkdir "$work/site"
 
 # Seulement les fichiers suivis par Git, donc jamais .env, config.php ni une base locale.
 git archive HEAD -- . \
-  ':(exclude)tests' ':(exclude)docs' ':(exclude)specs' \
+  ':(exclude)tests' ':(exclude)docs' ':(exclude)specs' ':(exclude).config' \
   ':(exclude)bin/setup' ':(exclude)bin/serve' ':(exclude)bin/router.php' ':(exclude)bin/deploy.sh' \
   ':(exclude).env.example' ':(exclude).gitignore' ':(exclude).tool-versions' \
   ':(exclude)Makefile' ':(exclude)justfile' ':(exclude)phpunit.xml' \
