@@ -11,6 +11,12 @@ require_once __DIR__ . '/spotify.php';
 
 const SPOTIFY_BATCH = 4;
 
+/** Titres du prochain lot, pour annoncer ce qui est en cours. */
+function spotify_next_labels($playlist_id)
+{
+    return array_map('spotify_track_label', spotify_stored_tracks($playlist_id, 'pending', SPOTIFY_BATCH));
+}
+
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     header('Allow: POST');
     json_response(405, ['error' => 'Méthode non autorisée.']);
@@ -44,7 +50,7 @@ if (isset($_POST['forget'])) {
 
 if (isset($_POST['retry'])) {
     db_query("UPDATE spotify_tracks SET status = 'pending' WHERE fk_session = ?", [$playlist_id]);
-    json_response(200, ['remaining' => spotify_pending_count($playlist_id)]);
+    json_response(200, ['remaining' => spotify_pending_count($playlist_id), 'next' => spotify_next_labels($playlist_id)]);
 }
 
 if (!isset($_POST['import'])) {
@@ -77,6 +83,7 @@ if (!isset($_POST['import'])) {
         'name' => $source['name'],
         'remaining' => spotify_pending_count($playlist_id),
         'truncated' => $source['truncated'],
+        'next' => spotify_next_labels($playlist_id),
     ]);
 }
 
@@ -91,6 +98,7 @@ $db = db();
 $added = 0;
 $existing = 0;
 $missing = [];
+$results = []; // journal affiché pendant l’import
 $db->beginTransaction();
 try {
     if (!lock_playlist($playlist_id, (int) $user['id'])) {
@@ -101,13 +109,16 @@ try {
     $position = (int) db_query('SELECT COALESCE(MAX(`position`), 0) FROM playlist WHERE fk_session = ?', [$playlist_id])->fetchColumn();
     foreach ($batch as $index => $track) {
         $video = $videos[$index];
+        $result = ['label' => spotify_track_label($track), 'status' => 'added', 'video' => $video === null ? '' : $video['title']];
         if ($video === null) {
-            $missing[] = spotify_track_label($track);
+            $missing[] = $result['label'];
+            $results[] = ['status' => 'missing'] + $result;
             db_query("UPDATE spotify_tracks SET status = 'missing' WHERE id = ?", [$track['id']]);
             continue;
         }
         if (isset($known[$video['id']])) {
             $existing++;
+            $result['status'] = 'existing';
         } else {
             db_query(
                 'INSERT INTO playlist (title, yt_code, duree, fk_session, `position`) VALUES (?, ?, ?, ?, ?)',
@@ -117,6 +128,7 @@ try {
             $added++;
         }
         db_query('DELETE FROM spotify_tracks WHERE id = ?', [$track['id']]);
+        $results[] = $result;
     }
     $db->commit();
 } catch (Throwable $exception) {
@@ -130,4 +142,6 @@ json_response(200, [
     'added' => $added,
     'existing' => $existing,
     'missing' => $missing,
+    'results' => $results,
+    'next' => spotify_next_labels($playlist_id),
 ]);

@@ -49,6 +49,20 @@ final class SpotifyImportTest extends IntegrationTestCase
         );
     }
 
+    #[TestDox('Annonce les titres en cours et le résultat de chacun')]
+    public function testProgress(): void
+    {
+        $playlist = $this->createPlaylist($this->createUser('alice'));
+        $browser = $this->login('alice');
+        $start = $browser->post('spotify_import.php', ['session' => $playlist['hash'], 'url' => self::URL])->json();
+        self::assertSame(['Artiste, Invité - Un', 'Artiste, Invité - Deux', 'Artiste, Invité - Trois', 'Artiste, Invité - Introuvable'], $start['next']);
+
+        $step = $browser->post('spotify_import.php', ['session' => $playlist['hash'], 'import' => '1'])->json();
+        self::assertSame(['added', 'added', 'added', 'missing'], array_column($step['results'], 'status'));
+        self::assertSame(['label' => 'Artiste, Invité - Un', 'status' => 'added', 'video' => 'Titre ' . substr(md5('Un'), 0, 11)], $step['results'][0]);
+        self::assertSame(['Artiste, Invité - Cinq', 'Artiste, Invité - Six'], $step['next']);
+    }
+
     #[TestDox('Ne consomme pas le quota de recherche YouTube')]
     public function testQuota(): void
     {

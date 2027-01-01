@@ -518,6 +518,54 @@ input[readonly] {
   max-width: 46rem;
 }
 
+#spotify-import-status[data-state="saving"],
+#spotify-missing-status[data-state="saving"] {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.spotify-progress {
+  margin-block: 0.5rem 1rem;
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+
+.spotify-progress progress {
+  width: 100%;
+  height: 0.75rem;
+  accent-color: var(--primary);
+}
+
+.spotify-progress p {
+  margin: 0.25rem 0;
+}
+
+.spotify-progress ul {
+  max-height: 16rem;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.spotify-progress li {
+  display: grid;
+  padding-block: 0.35rem;
+  border-top: 1px solid var(--border);
+}
+
+.spotify-progress li span {
+  color: var(--muted);
+}
+
+.spotify-progress li[data-status="added"] strong {
+  color: var(--success);
+}
+
+.spotify-progress li[data-status="missing"] strong {
+  color: var(--danger);
+}
+
 .spotify-missing {
   margin-top: 1.5rem;
 }
@@ -528,13 +576,13 @@ input[readonly] {
   gap: 0.5rem;
 }
 
-.spotify-missing ul {
+.spotify-missing > ul {
   margin: 1rem 0 0;
   padding: 0;
   list-style: none;
 }
 
-.spotify-missing li {
+.spotify-missing > ul > li {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -543,7 +591,7 @@ input[readonly] {
   border-top: 1px solid var(--border);
 }
 
-.spotify-missing li span {
+.spotify-missing > ul > li > span {
   flex: 1 1 14rem;
   min-width: 0;
   overflow-wrap: anywhere;

@@ -1174,6 +1174,45 @@
       }
     }
 
+    /** Barre de progression et journal, créés sous la ligne d’état au premier import. */
+    function createProgress(status) {
+      const next = status.nextElementSibling;
+      if (next && next.classList.contains('spotify-progress')) {
+        next.remove();
+      }
+      const box = document.createElement('div');
+      box.className = 'spotify-progress';
+      const bar = document.createElement('progress');
+      bar.setAttribute('aria-label', 'Progression de l’import');
+      const current = document.createElement('p');
+      current.className = 'muted';
+      const log = document.createElement('ul');
+      box.append(bar, current, log);
+      status.after(box);
+      const marks = { added: ['✓', 'Ajouté'], existing: ['=', 'Déjà présent'], missing: ['✗', 'Introuvable'] };
+      return {
+        update: function (done, total, labels) {
+          bar.max = Math.max(1, total);
+          bar.value = done;
+          current.textContent = labels && labels.length ? 'Recherche sur YouTube : ' + labels.join(' ; ') : '';
+        },
+        add: function (result) {
+          const mark = marks[result.status];
+          const item = document.createElement('li');
+          item.dataset.status = result.status;
+          const label = document.createElement('strong');
+          label.textContent = mark[0] + ' ' + result.label;
+          const detail = document.createElement('span');
+          detail.textContent = mark[1] + (result.video ? ' : ' + result.video : '');
+          item.append(label, detail);
+          log.prepend(item); // le plus récent en haut
+        },
+        stop: function () {
+          current.textContent = '';
+        }
+      };
+    }
+
     async function run(first, status, reload, retry) {
       if (running) {
         return;
@@ -1183,6 +1222,7 @@
       let notFound = 0;
       let queued = false;
       let remaining = 0;
+      const progress = createProgress(status);
       setRunning(true);
       reload.hidden = true;
       retry.hidden = true;
@@ -1192,6 +1232,7 @@
         const total = source.remaining;
         queued = true;
         remaining = total;
+        progress.update(0, total, source.next);
         while (remaining > 0) {
           setStatus(status, (source.name ? 'Import de « ' + source.name + ' »' : 'Recherche') + ' : ' + Math.max(0, total - remaining) + ' / ' + total + '. Garde cette page ouverte.', 'saving');
           const step = await send({ import: '1' });
@@ -1199,6 +1240,8 @@
           added += step.added;
           existing += step.existing;
           notFound += step.missing.length;
+          step.results.forEach(progress.add);
+          progress.update(Math.max(0, total - remaining), total, step.next);
         }
         let message = plural(added, 'titre') + ' ajouté' + (added > 1 ? 's' : '') + '.';
         if (existing) {
@@ -1217,6 +1260,7 @@
         retry.dataset.pending = remaining;
         retry.hidden = !queued;
       } finally {
+        progress.stop();
         setRunning(false);
         reload.hidden = !queued;
       }
