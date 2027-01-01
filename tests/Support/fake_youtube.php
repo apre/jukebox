@@ -18,7 +18,7 @@ if (!class_exists('FakeYoutubeStream', false)) {
             }
             error_log('FakeYoutube ' . basename($parts['path']));
 
-            $ids = basename($parts['path']) === 'search' ? ['kDF_OSyIFTU'] : explode(',', $query['id']);
+            $ids = basename($parts['path']) === 'search' ? ['kDF_OSyIFTU', 'crblDrrcunQ', 'u7K72X4eo_s'] : array_diff(explode(',', $query['id']), ['introuvable']);
             $items = [];
             foreach ($ids as $id) {
                 $items[] = [

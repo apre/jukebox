@@ -807,6 +807,46 @@
     }
 
     let controller = null;
+    const bulkForm = document.getElementById('youtube-bulk-form');
+    const bulkAll = document.getElementById('youtube-bulk-all');
+    const bulkSubmit = document.getElementById('youtube-bulk-submit');
+
+    // Les cases sont dans les cartes mais envoyées avec bulkForm, par leur attribut form.
+    function updateSelection() {
+      const boxes = Array.from(container.querySelectorAll('input[name="videos[]"]'));
+      const checked = boxes.filter(function (box) { return box.checked; }).length;
+      bulkForm.hidden = boxes.length === 0;
+      bulkAll.checked = boxes.length > 0 && checked === boxes.length;
+      bulkAll.indeterminate = checked > 0 && checked < boxes.length;
+      bulkSubmit.disabled = checked === 0;
+      bulkSubmit.textContent = 'Ajouter la sélection' + (checked ? ' (' + checked + ')' : '');
+    }
+
+    function createSelector(video) {
+      const label = document.createElement('label');
+      label.className = 'youtube-result-select';
+      label.title = 'Sélectionner';
+      const box = document.createElement('input');
+      box.type = 'checkbox';
+      box.name = 'videos[]';
+      box.value = video.id;
+      box.setAttribute('form', bulkForm.id);
+      box.setAttribute('aria-label', 'Sélectionner ' + video.title);
+      label.appendChild(box);
+      return label;
+    }
+
+    container.addEventListener('change', updateSelection);
+    bulkAll.addEventListener('change', function () {
+      container.querySelectorAll('input[name="videos[]"]').forEach(function (box) {
+        box.checked = bulkAll.checked;
+      });
+      updateSelection();
+    });
+    bulkForm.addEventListener('submit', function () {
+      bulkSubmit.disabled = true;
+      bulkSubmit.textContent = 'Ajout…';
+    });
 
     function setStatus(message, state) {
       status.textContent = message;
@@ -960,10 +1000,12 @@
         actions.appendChild(play);
         actions.appendChild(addForm);
         card.appendChild(image);
+        card.appendChild(createSelector(video));
         card.appendChild(body);
         card.appendChild(actions);
         container.appendChild(card);
       });
+      updateSelection();
       refreshTitleScrollers();
     }
 
@@ -1000,6 +1042,7 @@
       form.setAttribute('aria-busy', 'true');
       setStatus('Recherche en cours…', 'saving');
       container.textContent = '';
+      updateSelection();
 
       try {
         const response = await fetch(form.action, {

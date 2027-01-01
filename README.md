@@ -137,7 +137,7 @@ Tant que les clés étrangères ne sont pas ajoutées, l’application supprime 
 - Pour créer une playlist, le propriétaire utilise « + Nouvelle playlist » dans le header.
 - Le bouton « Ajouter », placé après les modes de lecture, affiche ou masque les formulaires d’ajout par URL et de recherche YouTube. Pour une playlist publique, « Partager » copie son lien. Les actions de visibilité et de suppression se trouvent dans la même barre sous le lecteur. Masquer la recherche arrête aussi la lecture directe.
 - Le propriétaire ajoute une URL YouTube classique, courte, `shorts`, `live` ou `embed`.
-- Pour découvrir un titre, le propriétaire saisit du texte dans « Rechercher sur YouTube » puis valide avec Entrée ou le bouton. Chaque carte propose « Lire » pour une lecture directe sans modifier la playlist, ou « Ajouter » pour l’ajouter à la fin. Le bouton « Fermer » arrête la lecture directe.
+- Pour découvrir un titre, le propriétaire saisit du texte dans « Rechercher sur YouTube » puis valide avec Entrée ou le bouton. Chaque carte propose « Lire » pour une lecture directe sans modifier la playlist, ou « Ajouter » pour l’ajouter en haut de la playlist. Pour en ajouter plusieurs d’un coup, coche leurs vignettes (ou « Tout cocher ») puis « Ajouter la sélection ». Le bouton « Fermer » arrête la lecture directe.
 - Le mode de lecture choisi est mémorisé localement pour chaque playlist.
 - Pour rechercher, saisis un titre ou une partie du titre : la liste est filtrée et des suggestions apparaissent. Utilise les flèches et Entrée au clavier, ou clique une suggestion pour atteindre la piste.
 - Pour réorganiser, utilise la poignée `↕` ou les boutons `↑` et `↓`. Une recherche active est effacée avant le déplacement afin de toujours enregistrer la liste complète.

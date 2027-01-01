@@ -541,6 +541,7 @@ input[readonly] {
 }
 
 .youtube-result-card {
+  position: relative;
   min-width: 0;
   max-width: 100%;
   display: grid;
@@ -552,6 +553,45 @@ input[readonly] {
   border-radius: 12px;
   background: var(--surface);
   box-shadow: var(--shadow);
+}
+
+.youtube-bulk {
+  position: sticky;
+  z-index: 5;
+  top: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.4rem 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-soft);
+}
+
+/* Case posée sur la vignette : zone tactile large, sans colonne de plus. */
+.youtube-result-select {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 2.75rem;
+  height: 2.75rem;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.youtube-result-select input {
+  width: 1.35rem;
+  height: 1.35rem;
+  margin: 0;
+  accent-color: var(--primary);
+  cursor: pointer;
+}
+
+.youtube-result-card:has(.youtube-result-select input:checked) {
+  border-color: var(--primary);
+  background: var(--accent-soft);
 }
 
 .youtube-result-card > img {

@@ -97,6 +97,12 @@ render_header($playlist ? $playlist['nom'] : ($user ? 'Tes playlists' : 'Playlis
         <button id="youtube-search-submit" class="button button-small" type="submit">Rechercher</button>
       </form>
       <p id="youtube-search-status" class="muted" aria-live="polite"></p>
+      <form id="youtube-bulk-form" class="youtube-bulk" method="post" action="play_tr.php" hidden>
+        <?= csrf_field() ?>
+        <input type="hidden" name="session" value="<?= e($hash) ?>">
+        <label class="checkbox-label"><input id="youtube-bulk-all" type="checkbox"> Tout cocher</label>
+        <button id="youtube-bulk-submit" class="button button-small" type="submit" disabled>Ajouter la sélection</button>
+      </form>
       <div id="youtube-search-results" class="youtube-search-results"></div>
       <section id="direct-player" class="direct-player" aria-label="Lecture directe" hidden>
         <div class="direct-player-heading">
