@@ -1,13 +1,15 @@
 DB_CONTAINER := jukebox-mariadb
 DB_VOLUME    := jukebox-mariadb-data
 DB_IMAGE     := mariadb:11.4
+TEST_DB      := jukebox-mariadb-test
+export TEST_DB_PORT ?= 3308
 PORT         ?= 8000
 ENV          := dotenvx run --strict --
 
-.PHONY: help setup run db-up db-down db-shell test
+.PHONY: help setup run db-up db-down db-shell test lint test-unit test-integration test-db test-db-down
 
 help: ## Affiche cette aide
-	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | sed -E 's/:.*## /\t/' | expand -t 12
+	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | sed -E 's/:.*## /\t/' | expand -t 20
 
 setup: ## Installe les outils (asdf) et crée .env
 	./bin/setup
@@ -34,7 +36,30 @@ db-down: ## Arrête MariaDB (données conservées)
 db-shell: ## Ouvre un client SQL
 	docker exec -it $(DB_CONTAINER) sh -c 'mariadb -u"$$MARIADB_USER" -p"$$MARIADB_PASSWORD" "$$MARIADB_DATABASE"'
 
-test: ## Vérifie la syntaxe et lance les tests
-	@find . -name '*.php' -print0 | xargs -0 -n1 php -l >/dev/null
-	php tests/app_test.php
-	node --check assets/app.js
+test: lint test-unit test-integration ## Lance toutes les vérifications
+
+lint: ## Vérifie la syntaxe PHP et JavaScript
+	@find . -name '*.php' -not -path './vendor/*' -print0 | xargs -0 -n1 -P4 php -l >/dev/null
+	@node --check assets/app.js
+	@echo "Syntaxe OK."
+
+test-unit: ## Lance les tests unitaires (sans base)
+	vendor/bin/phpunit --testsuite unit --testdox
+
+test-integration: test-db ## Lance les tests sur une vraie base jetable
+	vendor/bin/phpunit --testsuite integration --testdox
+
+test-db: ## Démarre la base de test (en mémoire, séparée de la base locale)
+	@docker inspect $(TEST_DB) >/dev/null 2>&1 || docker run -d --rm --name $(TEST_DB) \
+	  -p 127.0.0.1:$(TEST_DB_PORT):3306 --tmpfs /var/lib/mysql \
+	  -e MARIADB_RANDOM_ROOT_PASSWORD=1 -e MARIADB_DATABASE=jukebox_test \
+	  -e MARIADB_USER=jukebox_test -e MARIADB_PASSWORD=jukebox_test \
+	  -v "$(CURDIR)/database/schema.sql:/docker-entrypoint-initdb.d/schema.sql:ro" \
+	  $(DB_IMAGE) >/dev/null
+	@for i in $$(seq 60); do \
+	  docker exec $(TEST_DB) healthcheck.sh --connect --innodb_initialized >/dev/null 2>&1 && exit 0; \
+	  sleep 1; \
+	done; echo "Base de test muette : docker logs $(TEST_DB)" >&2; exit 1
+
+test-db-down: ## Arrête la base de test
+	docker stop $(TEST_DB)

@@ -3,6 +3,10 @@
 .env.*
 !.env.example
 
+# Dépendances et cache de tests
+/vendor/
+/.phpunit.cache/
+
 # Éditeurs / OS
 .idea/
 .vscode/

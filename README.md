@@ -25,21 +25,21 @@ Application PHP/MariaDB pour créer des playlists de vidéos YouTube, les organi
 - Une clé YouTube Data API v3 pour récupérer les titres et durées, ajouter une vidéo et rechercher de nouveaux titres.
 - HTTPS en production, notamment pour les cookies sécurisés et la copie du lien de partage.
 
-## Démarrage en local
+## Développement
 
-Il faut [asdf](https://asdf-vm.com), Docker, `make` et de quoi compiler PHP (`build-essential`, `autoconf`, `bison`, `pkg-config`, `libssl-dev`, `libxml2-dev`, `zlib1g-dev` sous Debian/Ubuntu). La première installation prend quelques minutes.
+**Nouveau sur le projet ? Suis le [guide de démarrage](docs/ONBOARDING.md)** : installation, lancement, tests et organisation du code.
 
 ```bash
-make setup   # PHP, Node et dotenvx (versions dans .tool-versions), puis crée .env
-make run     # démarre MariaDB et l'application sur http://127.0.0.1:8000
+make setup   # outils, dépendances et .env
+make run     # http://127.0.0.1:8000
 make test
 ```
 
-Renseigne `YOUTUBE_API_KEY` dans `.env`. Lance `make` pour voir les autres commandes.
+## Secrets
 
-Les secrets sont dans `.env`, ignoré par Git, et injectés par [dotenvx](https://dotenvx.com). `.env.example` liste les variables attendues, sans valeur secrète.
+En local, les secrets sont dans `.env`, ignoré par Git, et injectés par [dotenvx](https://dotenvx.com).
 
-La racine du site étant celle du dépôt, `.htaccess` bloque l’accès HTTP à `.env` et `.git`. Ce fichier n’a d’effet que sous Apache avec `AllowOverride` : avec un autre serveur, ajoute une règle équivalente avant d’y déposer un `.env`.
+La racine du site étant celle du dépôt, `.htaccess` bloque l’accès HTTP à `.env`, `.git` et aux fichiers internes. Ce fichier n’a d’effet que sous Apache avec `AllowOverride` : avec un autre serveur, ajoute une règle équivalente avant d’y déposer un `.env`.
 
 ## Configuration
 
