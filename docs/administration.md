@@ -26,6 +26,7 @@ bin/admin user:promote alice@example.com   # droits d’administration
 bin/admin registration:close               # comptes créés par l’administration seulement
 bin/admin playlists                        # avec leur propriétaire
 bin/admin stats
+bin/admin audio:reset                      # secret du conteneur audio perdu : tout préparer de nouveau
 bin/admin backup                           # copie SQLite dans database/
 ```
 
