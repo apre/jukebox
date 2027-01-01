@@ -475,6 +475,32 @@ final class AudioTest extends IntegrationTestCase
         self::assertStringContainsString('Ma playlist/', $this->succeed(['ls']));
     }
 
+    #[TestDox('bin/jb status : compte, place, état du secret, et échec si la connexion est perdue')]
+    public function testToolStatus(): void
+    {
+        $alice = $this->createAllowedUser('alice');
+        $track = (string) $this->track($alice);
+        $song = $this->directory . '/a.mp3';
+        file_put_contents($song, 'ID3 audio');
+        $this->refuse(['status'], 'Pas connecté');
+        $this->succeed(['login', Server::instance()->url, 'alice@example.com', '--stdin'], self::PASSWORD);
+
+        $status = $this->json(['status']);
+        self::assertSame(['alice@example.com', $alice, 0, 1000 * 1024 * 1024, 'none'], [$status['email'], $status['user_id'], $status['used'], $status['quota'], $status['secret']['state']]);
+        $this->succeed(['upload', $track, $song]);
+        $status = $this->json(['status']);
+        self::assertSame([9 + 32, 'ok'], [$status['used'], $status['secret']['state']]);
+        self::assertStringContainsString('sur 1000,0 Mo (0 %)', $this->succeed(['status']));
+
+        file_put_contents($status['secret']['path'], str_repeat('0', 64));
+        self::assertSame('different', $this->json(['status'])['secret']['state']);
+        unlink($status['secret']['path']);
+        self::assertSame('missing', $this->json(['status'])['secret']['state']);
+
+        self::execute('DELETE FROM api_tokens');
+        $this->refuse(['status'], 'Connexion expirée');
+    }
+
     #[TestDox('bin/jb --json : un résultat JSON seul sur la sortie standard, avec l’adresse YouTube')]
     public function testToolJson(): void
     {

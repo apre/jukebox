@@ -16,6 +16,7 @@ const HELP = `Usage : jb <commande>
 
   login <site> <e-mail>     Connecte cet ordinateur à ton compte
   logout                    Le déconnecte ; ton secret est conservé
+  status                    Connexion, place utilisée et état du secret
   list                      Titres demandés hors connexion, et leur état
   ls [playlist]             Playlists, ou titres de la playlist choisie (« ls / » : playlists)
   cd [playlist]             Choisit une playlist ; « cd », « cd / » ou « cd .. » en sort
@@ -248,6 +249,12 @@ function findTrack(login, tracks, reference) {
 // --- Commandes ---
 
 const STATUS = { pending: 'demandé', ready: 'prêt' };
+const SECRET_STATE = {
+  ok: 'présent',
+  none: 'pas encore créé, il le sera au premier envoi',
+  missing: 'absent, à copier depuis ton premier ordinateur',
+  different: 'différent de celui de tes fichiers, à copier depuis ton premier ordinateur',
+};
 
 function idWidth(items) {
   return Math.max(2, ...items.map((item) => String(item.id).length));
@@ -282,6 +289,26 @@ const commands = {
     rmSync(loginFile);
     say('Déconnecté. Ton secret est conservé : ' + secretPath(login));
     return { site: login.site, email: login.email };
+  },
+
+  async status() {
+    const login = readLogin();
+    // Affiché avant l’appel : utile aussi quand le site refuse ou ne répond pas.
+    say('Site      : ' + login.site);
+    say('Compte    : ' + login.email);
+    const { email, key_id: known, used, quota } = await call(login, { action: 'account' });
+    say('Connexion : active');
+    say('Place     : ' + megabytes(used) + ' sur ' + megabytes(quota) + (quota ? ' (' + Math.round(used / quota * 100) + ' %)' : ''));
+    const path = secretPath(login);
+    const secret = readSecret(path);
+    let state = 'ok';
+    if (!secret) {
+      state = known ? 'missing' : 'none';
+    } else if (known && secretId(secret) !== known) {
+      state = 'different';
+    }
+    say('Secret    : ' + SECRET_STATE[state] + ' (' + path + ')');
+    return { site: login.site, email, user_id: login.user_id, used, quota, secret: { state, path } };
   },
 
   async list(args, options) {
@@ -424,6 +451,7 @@ const commands = {
 const SYNTAX = {
   login: [2, 2, ['stdin']],
   logout: [0, 0, []],
+  status: [0, 0, []],
   list: [0, 0, ['all']],
   ls: [0, 1, []],
   cd: [0, 1, []],

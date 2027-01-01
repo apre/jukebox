@@ -240,6 +240,7 @@ Les octets sont en hexadécimal.
 | --- | --- |
 | `login <site> <e-mail> [--stdin]` | `login` |
 | `logout` | `logout` |
+| `status` | `account` |
 | `list [--all]` | `tracks`, puis `account` pour la place utilisée |
 | `ls [playlist]` | `tracks` avec `all=1` |
 | `cd [playlist]` | `tracks` avec `all=1` ; aucun appel pour revenir à la racine |
@@ -250,6 +251,7 @@ Les octets sont en hexadécimal.
 | `reset [--yes]` | `reset` |
 
 - Le mot de passe est demandé sans être affiché, ou lu sur l’entrée standard avec `--stdin`. Jamais en argument : il resterait dans l’historique.
+- `status` échoue (code 1) si l’ordinateur n’est pas connecté, si le jeton a expiré ou si le site refuse. `secret.state` vaut `ok`, `none` (pas encore créé), `missing` (absent, alors que le compte en utilise un) ou `different` (ce n’est pas celui du compte).
 - `cd` retient la playlist choisie d’une commande à l’autre. `cd`, `cd /` et `cd ..` en sortent. Sans argument, `ls` montre cette playlist, ou la liste des playlists si aucune n’est choisie ; `ls /` montre toujours cette liste.
 - `<playlist>` et `<titre>` sont un numéro ou un nom exact, sans tenir compte des majuscules. Un nombre est toujours un numéro. Un nom de titre est cherché dans la playlist choisie seulement. Si plusieurs éléments ont ce nom, l’outil demande le numéro.
 - `rm` vérifie tous les titres avant la première suppression. Il ne demande pas de confirmation.
@@ -266,6 +268,7 @@ Un *titre* est un élément de la réponse de `tracks`, avec en plus `url` : son
 | --- | --- |
 | `login` | `{"site", "email", "user_id"}`, sans le jeton |
 | `logout` | `{"site", "email"}` |
+| `status` | `{"site", "email", "user_id", "used", "quota", "secret": {"state", "path"}}` |
 | `list` | Liste de titres |
 | `ls`, sur la liste des playlists | Liste de `{"id", "name", "ready", "total"}` : titres prêts et nombre de titres |
 | `ls`, dans une playlist | Liste de titres |
