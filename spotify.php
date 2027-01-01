@@ -270,8 +270,19 @@ function youtube_music_match($track, $searcher = 'youtube_music_search')
 function spotify_resolve_tracks($tracks, $searcher = 'youtube_music_search', $fetcher = null)
 {
     $matches = [];
+    $seen = 0;
+    $counting_searcher = function ($query, $type) use ($searcher, &$seen) {
+        $candidates = call_user_func($searcher, $query, $type);
+        $seen += count($candidates);
+        return $candidates;
+    };
     foreach ($tracks as $index => $track) {
-        $matches[$index] = youtube_music_match($track, $searcher);
+        $matches[$index] = youtube_music_match($track, $counting_searcher);
+    }
+    // YouTube Music propose toujours des vidéos, même sans rapport. Aucune pour plusieurs
+    // titres : sa réponse a changé de format, ces titres ne sont pas introuvables.
+    if ($seen === 0 && count($tracks) > 1) {
+        throw new RuntimeException('Réponse YouTube Music illisible.');
     }
     $ids = array_values(array_unique(array_merge([], ...$matches)));
     $videos = $ids ? youtube_playable_videos($ids, $fetcher) : [];
@@ -287,4 +298,34 @@ function spotify_resolve_tracks($tracks, $searcher = 'youtube_music_search', $fe
         }
     }
     return $resolved;
+}
+
+// --- Titres en attente ou introuvables, gardés avec la playlist (table spotify_tracks) ---
+
+/** Met des titres dans la file. Un titre déjà connu, même introuvable, est cherché de nouveau. */
+function spotify_queue_tracks($playlist_id, $tracks)
+{
+    foreach ($tracks as $track) {
+        $artists = json_encode($track['artists'], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+        $key = [$playlist_id, hash('sha256', $artists . "\n" . $track['title'])];
+        if (db_query('SELECT 1 FROM spotify_tracks WHERE fk_session = ? AND track_hash = ?', $key)->fetchColumn()) {
+            db_query("UPDATE spotify_tracks SET status = 'pending' WHERE fk_session = ? AND track_hash = ?", $key);
+        } else {
+            db_query('INSERT INTO spotify_tracks (fk_session, track_hash, title, artists, duration) VALUES (?, ?, ?, ?, ?)', array_merge($key, [$track['title'], $artists, $track['duration']]));
+        }
+    }
+}
+
+/** @param string $status « pending » ou « missing » */
+function spotify_stored_tracks($playlist_id, $status, $limit = 1000)
+{
+    $rows = db_query('SELECT id, title, artists, duration FROM spotify_tracks WHERE fk_session = ? AND status = ? ORDER BY id LIMIT ' . (int) $limit, [$playlist_id, $status])->fetchAll();
+    return array_map(function ($row) {
+        return ['id' => (int) $row['id'], 'title' => $row['title'], 'artists' => json_decode($row['artists'], true), 'duration' => (int) $row['duration']];
+    }, $rows);
+}
+
+function spotify_pending_count($playlist_id)
+{
+    return (int) db_query("SELECT COUNT(*) FROM spotify_tracks WHERE fk_session = ? AND status = 'pending'", [$playlist_id])->fetchColumn();
 }

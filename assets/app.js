@@ -10,6 +10,7 @@
   let mode = 'sequential';
   let clearTrackSearch = function () {};
   let refreshTitleScrollers = function () {};
+  let searchYoutubeFor = function () {};
 
   function setNowPlaying(message) {
     const element = document.getElementById('now-playing');
@@ -988,6 +989,7 @@
         hiddenField(addForm, 'csrf', csrf ? csrf.value : '');
         hiddenField(addForm, 'session', session ? session.value : '');
         hiddenField(addForm, 'url', 'https://www.youtube.com/watch?v=' + encodeURIComponent(video.id));
+        hiddenField(addForm, 'spotify_track', bulkForm.elements.spotify_track.value);
         const add = document.createElement('button');
         add.type = 'submit';
         add.className = 'button button-small';
@@ -1008,6 +1010,27 @@
       updateSelection();
       refreshTitleScrollers();
     }
+
+    // Recherche lancée pour un titre Spotify introuvable : la vidéo ajoutée le remplace.
+    const target = document.getElementById('spotify-search-target');
+    function setSearchTarget(id, label) {
+      bulkForm.elements.spotify_track.value = id;
+      container.querySelectorAll('input[name="spotify_track"]').forEach(function (field) {
+        field.value = id;
+      });
+      target.querySelector('span').textContent = label;
+      target.hidden = id === '';
+    }
+    target.querySelector('button').addEventListener('click', function () {
+      setSearchTarget('', '');
+    });
+    searchYoutubeFor = function (id, query) {
+      setDiscoveryVisible(true);
+      setSearchTarget(id, query);
+      input.value = Array.from(query).slice(0, 100).join('');
+      form.scrollIntoView({ block: 'center' });
+      form.requestSubmit();
+    };
 
     if (close) {
       close.addEventListener('click', closeDirectPlayer);
@@ -1088,31 +1111,40 @@
   function initSpotifyImport() {
     const form = document.getElementById('spotify-import-form');
     const submit = document.getElementById('spotify-import-submit');
-    const status = document.getElementById('spotify-import-status');
-    const missing = document.getElementById('spotify-import-missing');
-    const reload = document.getElementById('spotify-import-reload');
-    if (!form || !submit || !status || !missing || !reload) {
+    const section = document.getElementById('spotify-missing');
+    if (!form || !submit) {
       return;
     }
 
+    const resume = document.getElementById('spotify-import-resume');
     let running = false;
-
-    function setStatus(message, state) {
-      status.textContent = message;
-      status.dataset.state = state || '';
-    }
 
     function plural(count, word) {
       return count + ' ' + word + (count > 1 ? 's' : '');
     }
 
+    function setStatus(element, message, state) {
+      element.textContent = message;
+      element.dataset.state = state || '';
+    }
+
     async function send(fields) {
-      const response = await fetch(form.action, {
-        method: 'POST',
-        body: fields,
-        credentials: 'same-origin',
-        headers: { 'Accept': 'application/json' }
+      const body = new FormData(form);
+      body.delete('url');
+      Object.keys(fields).forEach(function (name) {
+        body.append(name, fields[name]);
       });
+      let response = null;
+      try {
+        response = await fetch(form.action, {
+          method: 'POST',
+          body: body,
+          credentials: 'same-origin',
+          headers: { 'Accept': 'application/json' }
+        });
+      } catch (error) {
+        throw new Error('Connexion perdue.');
+      }
       let data = {};
       try {
         data = await response.json();
@@ -1132,59 +1164,113 @@
       }
     });
 
-    form.addEventListener('submit', async function (event) {
-      event.preventDefault();
+    function setRunning(value) {
+      running = value;
+      submit.disabled = value;
+      if (section) {
+        section.querySelectorAll('button').forEach(function (button) {
+          button.disabled = value;
+        });
+      }
+    }
+
+    async function run(first, status, reload, retry) {
       if (running) {
         return;
       }
-      const list = missing.querySelector('ul');
       let added = 0;
       let existing = 0;
       let notFound = 0;
-      running = true;
-      submit.disabled = true;
-      form.setAttribute('aria-busy', 'true');
-      list.textContent = '';
-      missing.hidden = true;
+      let queued = false;
+      let remaining = 0;
+      setRunning(true);
       reload.hidden = true;
-      setStatus('Lecture de la playlist Spotify…', 'saving');
-
+      retry.hidden = true;
+      setStatus(status, 'Préparation de l’import…', 'saving');
       try {
-        const source = await send(new FormData(form));
+        const source = await first();
         const total = source.remaining;
-        const fields = new FormData(form);
-        fields.delete('url');
-        fields.append('import', source.import);
-        let remaining = total;
+        queued = true;
+        remaining = total;
         while (remaining > 0) {
-          setStatus('Import de « ' + source.name + ' » : ' + (total - remaining) + ' / ' + total + '. Garde cette page ouverte.', 'saving');
-          const step = await send(fields);
+          setStatus(status, (source.name ? 'Import de « ' + source.name + ' »' : 'Recherche') + ' : ' + Math.max(0, total - remaining) + ' / ' + total + '. Garde cette page ouverte.', 'saving');
+          const step = await send({ import: '1' });
           remaining = step.remaining;
           added += step.added;
           existing += step.existing;
-          step.missing.forEach(function (title) {
-            const item = document.createElement('li');
-            item.textContent = title;
-            list.appendChild(item);
-            notFound += 1;
-          });
+          notFound += step.missing.length;
         }
         let message = plural(added, 'titre') + ' ajouté' + (added > 1 ? 's' : '') + '.';
         if (existing) {
           message += ' ' + plural(existing, 'titre') + ' déjà présent' + (existing > 1 ? 's' : '') + '.';
         }
+        if (notFound) {
+          message += ' ' + plural(notFound, 'titre') + ' introuvable' + (notFound > 1 ? 's' : '') + ', à retrouver sous la playlist.';
+        }
         if (source.truncated) {
           message += ' Spotify ne donne accès qu’aux 100 premiers titres d’une playlist.';
         }
-        setStatus(message, 'success');
+        setStatus(status, message, 'success');
       } catch (error) {
-        setStatus((error.message || 'L’import a échoué.') + (added ? ' ' + plural(added, 'titre') + ' déjà ajouté' + (added > 1 ? 's' : '') + ' : relance l’import pour continuer.' : ''), 'error');
+        setStatus(status, (error.message || 'L’import a échoué.') + (queued ? ' ' + plural(remaining, 'titre') + ' encore à chercher.' : ''), 'error');
+        // Les titres restants sont en base : rien n’est à refaire.
+        retry.dataset.pending = remaining;
+        retry.hidden = !queued;
       } finally {
-        running = false;
-        submit.disabled = false;
-        form.removeAttribute('aria-busy');
-        missing.hidden = notFound === 0;
-        reload.hidden = added === 0;
+        setRunning(false);
+        reload.hidden = !queued;
+      }
+    }
+
+    /** Bouton « Réessayer » : continue avec les titres restants. */
+    function bindRetry(button, status, reload) {
+      button.addEventListener('click', function () {
+        const remaining = Number(button.dataset.pending);
+        run(async function () { return { remaining: remaining }; }, status, reload, button);
+      });
+    }
+
+    const importStatus = document.getElementById('spotify-import-status');
+    const importReload = document.getElementById('spotify-import-reload');
+    form.addEventListener('submit', function (event) {
+      event.preventDefault();
+      const url = form.elements.url.value;
+      run(function () { return send({ url: url }); }, importStatus, importReload, resume);
+    });
+    bindRetry(resume, importStatus, importReload);
+
+    if (!section) {
+      return;
+    }
+    const status = document.getElementById('spotify-missing-status');
+    const reload = document.getElementById('spotify-missing-reload');
+    const retry = document.getElementById('spotify-missing-resume');
+    bindRetry(retry, status, reload);
+
+    async function forget(id, element) {
+      try {
+        await send({ forget: id });
+        element.remove();
+      } catch (error) {
+        setStatus(status, error.message, 'error');
+      }
+    }
+
+    section.addEventListener('click', function (event) {
+      const button = event.target.closest('[data-spotify]');
+      if (!button) {
+        return;
+      }
+      const item = button.closest('li');
+      const action = button.dataset.spotify;
+      if (action === 'retry') {
+        run(function () { return send({ retry: '1' }); }, status, reload, retry);
+      } else if (action === 'search') {
+        searchYoutubeFor(item.dataset.id, item.dataset.query);
+      } else if (action === 'forget') {
+        forget(item.dataset.id, item);
+      } else if (action === 'forget-all' && window.confirm('Retirer tous les titres Spotify en attente ou introuvables ?')) {
+        forget('all', section);
       }
     });
   }

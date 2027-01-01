@@ -2,6 +2,7 @@
 
 require_once __DIR__ . '/bootstrap.php';
 require_once __DIR__ . '/layout.php';
+require_once __DIR__ . '/spotify.php';
 
 $user = current_user();
 $hash = isset($_GET['session']) && is_string($_GET['session']) ? trim($_GET['session']) : '';
@@ -97,10 +98,7 @@ render_header($playlist ? $playlist['nom'] : ($user ? 'Tes playlists' : 'Playlis
         <button id="spotify-import-submit" class="button button-small" type="submit">Importer</button>
       </form>
       <p id="spotify-import-status" class="muted" aria-live="polite"></p>
-      <div id="spotify-import-missing" class="spotify-import-missing" hidden>
-        <p>Titres introuvables sur YouTube :</p>
-        <ul></ul>
-      </div>
+      <button id="spotify-import-resume" class="button button-small" type="button" hidden>Réessayer</button>
       <a id="spotify-import-reload" class="button button-small" href="index.php?session=<?= e(rawurlencode($hash)) ?>" hidden>Afficher la playlist à jour</a>
     </section>
 
@@ -113,10 +111,15 @@ render_header($playlist ? $playlist['nom'] : ($user ? 'Tes playlists' : 'Playlis
         <input id="youtube-search-query" type="search" name="q" minlength="2" maxlength="100" placeholder="Titre, artiste, mots-clés…" autocomplete="off" required>
         <button id="youtube-search-submit" class="button button-small" type="submit">Rechercher</button>
       </form>
+      <p id="spotify-search-target" class="muted" hidden>
+        Pour remplacer « <span></span> ».
+        <button class="button button-quiet button-small" type="button">Annuler</button>
+      </p>
       <p id="youtube-search-status" class="muted" aria-live="polite"></p>
       <form id="youtube-bulk-form" class="youtube-bulk" method="post" action="play_tr.php" hidden>
         <?= csrf_field() ?>
         <input type="hidden" name="session" value="<?= e($hash) ?>">
+        <input type="hidden" name="spotify_track" value="">
         <label class="checkbox-label"><input id="youtube-bulk-all" type="checkbox"> Tout cocher</label>
         <button id="youtube-bulk-submit" class="button button-small" type="submit" disabled>Ajouter la sélection</button>
       </form>
@@ -186,6 +189,38 @@ render_header($playlist ? $playlist['nom'] : ($user ? 'Tes playlists' : 'Playlis
       <div class="empty-state">Cette playlist ne contient encore aucune vidéo.</div>
     <?php endif; ?>
   </section>
+
+  <?php
+  $spotify_pending = $is_owner ? spotify_pending_count((int) $playlist['id']) : 0;
+  $spotify_missing = $is_owner ? spotify_stored_tracks((int) $playlist['id'], 'missing') : [];
+  ?>
+  <?php if ($spotify_pending || $spotify_missing): ?>
+    <section id="spotify-missing" class="panel spotify-missing" aria-labelledby="spotify-missing-title">
+      <h2 id="spotify-missing-title">Import Spotify</h2>
+      <?php if ($spotify_pending): ?>
+        <p>Import interrompu : <?= $spotify_pending ?> titre<?= $spotify_pending > 1 ? 's' : '' ?> à chercher.</p>
+      <?php endif; ?>
+      <?php if ($spotify_missing): ?>
+        <p class="muted"><?= count($spotify_missing) ?> titre<?= count($spotify_missing) > 1 ? 's' : '' ?> sans vidéo sur YouTube. Réessaie plus tard, ou choisis une vidéo toi-même.</p>
+      <?php endif; ?>
+      <div class="spotify-missing-actions">
+        <button id="spotify-missing-resume" class="button button-small" type="button" data-pending="<?= $spotify_pending ?>"<?= $spotify_pending ? '' : ' hidden' ?>>Reprendre l’import</button>
+        <?php if ($spotify_missing): ?><button class="button button-secondary button-small" type="button" data-spotify="retry">Réessayer les introuvables</button><?php endif; ?>
+        <button class="button button-quiet button-small" type="button" data-spotify="forget-all">Tout retirer</button>
+      </div>
+      <p id="spotify-missing-status" class="muted" aria-live="polite"></p>
+      <a id="spotify-missing-reload" class="button button-small" href="index.php?session=<?= e(rawurlencode($hash)) ?>" hidden>Afficher la playlist à jour</a>
+      <ul>
+        <?php foreach ($spotify_missing as $track): ?>
+          <li data-id="<?= $track['id'] ?>" data-query="<?= e($track['artists'][0] . ' - ' . $track['title']) ?>">
+            <span><?= e(spotify_track_label($track)) ?></span>
+            <button class="button button-secondary button-small" type="button" data-spotify="search">Chercher</button>
+            <button class="button button-quiet button-small" type="button" data-spotify="forget" aria-label="Retirer <?= e(spotify_track_label($track)) ?>">Retirer</button>
+          </li>
+        <?php endforeach; ?>
+      </ul>
+    </section>
+  <?php endif; ?>
 
   <?php
   $client_tracks = array_map(function ($track) {
