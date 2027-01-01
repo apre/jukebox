@@ -1,0 +1,96 @@
+<?php
+
+namespace Jukebox\Tests\Support;
+
+use RuntimeException;
+
+/** Serveur PHP local branché sur la base de test, partagé par toute la suite. */
+final class Server
+{
+    private static ?self $instance = null;
+
+    public readonly string $url;
+    private readonly string $logFile;
+    /** @var resource */
+    private $process;
+
+    public static function instance(): self
+    {
+        return self::$instance ??= new self();
+    }
+
+    /** Variables qui branchent un processus PHP sur la base de test. */
+    public static function environment(): array
+    {
+        return [
+            'DB_DRIVER' => getenv('TEST_DB_DRIVER'),
+            'DB_PATH' => (string) getenv('TEST_DB_PATH'),
+            'DB_HOST' => getenv('TEST_DB_HOST'),
+            'DB_PORT' => getenv('TEST_DB_PORT'),
+            'DB_NAME' => getenv('TEST_DB_NAME'),
+            'DB_USER' => getenv('TEST_DB_USER'),
+            'DB_PASS' => getenv('TEST_DB_PASS'),
+            'YOUTUBE_API_KEY' => 'fausse-cle',
+        ];
+    }
+
+    private function __construct()
+    {
+        $root = dirname(__DIR__, 2);
+        $socket = stream_socket_server('tcp://127.0.0.1:0');
+        $address = stream_socket_get_name($socket, false);
+        fclose($socket);
+
+        $this->url = 'http://' . $address;
+        $this->logFile = tempnam(sys_get_temp_dir(), 'jukebox-test-');
+        $process = proc_open(
+            [
+                PHP_BINARY,
+                '-d', 'auto_prepend_file=' . __DIR__ . '/fake_youtube.php',
+                '-d', 'error_reporting=-1',
+                '-d', 'log_errors=1',
+                '-d', 'error_log=',
+                '-S', $address, '-t', $root, $root . '/bin/router.php',
+            ],
+            [['file', '/dev/null', 'r'], ['file', $this->logFile, 'a'], ['file', $this->logFile, 'a']],
+            $pipes,
+            $root,
+            self::environment()
+        );
+        if ($process === false) {
+            throw new RuntimeException('Le serveur de test ne démarre pas.');
+        }
+        $this->process = $process;
+        register_shutdown_function([$this, 'stop']);
+
+        for ($i = 0; $i < 100; $i++) {
+            $connection = @stream_socket_client('tcp://' . $address, $code, $message, 0.1);
+            if ($connection) {
+                fclose($connection);
+                return;
+            }
+            usleep(50000);
+        }
+        throw new RuntimeException('Le serveur de test ne répond pas : ' . $this->log());
+    }
+
+    public function log(int $offset = 0): string
+    {
+        return (string) file_get_contents($this->logFile, false, null, $offset);
+    }
+
+    public function logSize(): int
+    {
+        clearstatcache(true, $this->logFile);
+        return (int) filesize($this->logFile);
+    }
+
+    public function stop(): void
+    {
+        if (is_resource($this->process)) {
+            proc_terminate($this->process);
+            proc_close($this->process);
+        }
+        @unlink($this->logFile);
+    }
+}

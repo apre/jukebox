@@ -1,6 +1,6 @@
 # Jukebox
 
-Application PHP/MariaDB pour créer des playlists de vidéos YouTube, les organiser et les partager.
+Application PHP (SQLite ou MariaDB) pour créer des playlists de vidéos YouTube, les organiser et les partager.
 
 ## Fonctionnalités
 
@@ -16,25 +16,50 @@ Application PHP/MariaDB pour créer des playlists de vidéos YouTube, les organi
 - Titres visibles limités à 40 caractères, avec titre complet dans l’info-bulle et le lecteur.
 - Contraintes anti-débordement sur mobile et balayage mesuré des titres trop longs au survol ou au focus, désactivé si le mouvement réduit est demandé.
 - Interface responsive en CSS et JavaScript natifs, sans jQuery Mobile.
+- Connexion limitée à 5 échecs par compte et par IP, et 20 par IP, sur 15 minutes.
 - Requêtes préparées, protection CSRF et contrôle de propriété sur chaque modification.
 
 ## Prérequis
 
-- PHP 7.4 ou supérieur avec MySQLi et mysqlnd.
-- MariaDB 10.4 ou supérieur.
+- PHP 7.4 ou supérieur avec PDO et `pdo_sqlite`.
+- Facultatif : MariaDB 10.4 ou supérieur, avec `pdo_mysql`.
 - Une clé YouTube Data API v3 pour récupérer les titres et durées, ajouter une vidéo et rechercher de nouveaux titres.
 - HTTPS en production, notamment pour les cookies sécurisés et la copie du lien de partage.
 
+## Développement
+
+**Nouveau sur le projet ? Suis le [guide de démarrage](docs/ONBOARDING.md)** : installation, lancement, tests et organisation du code.
+
+```bash
+make setup   # outils, dépendances et .env
+make run     # http://127.0.0.1:8000
+make test
+```
+
+## Secrets
+
+En local, les secrets sont dans `.env`, ignoré par Git, et injectés par [dotenvx](https://dotenvx.com). En production, ils sont dans `config.php`, lui aussi ignoré par Git : voir [Configuration](#configuration).
+
+La racine du site étant celle du dépôt, `.htaccess` bloque l’accès HTTP à `.env`, `.git` et aux fichiers internes. Ce fichier n’a d’effet que sous Apache avec `AllowOverride` : avec un autre serveur, ajoute une règle équivalente avant d’y déposer un `.env`.
+
 ## Configuration
 
-Définis les variables d’environnement du serveur web :
+En production, copie `config.example.php` vers `config.php` sur le serveur et remplis-le. PHP le lit à chaque requête, pour le site comme pour `bin/admin`, sans dotenvx ni variable d’environnement.
 
-| Variable | Rôle |
+- Limite sa lecture : `chmod 600`, ou `640` si PHP tourne sous un autre utilisateur.
+- De préférence, garde les valeurs hors du dossier public. `config.php` ne contient alors que `<?php return require '/home/compte/secrets/jukebox.php';`.
+- N’envoie ni `.env` ni `.git` sur le serveur.
+
+Une variable d’environnement du même nom, si le serveur en définit, passe avant `config.php`.
+
+| Réglage | Rôle |
 | --- | --- |
+| `DB_DRIVER` | `sqlite` ou `mysql` (MariaDB). Par défaut `sqlite`, sauf si `DB_USER` est défini |
+| `DB_PATH` | Chemin absolu du fichier SQLite, `database/jukebox.sqlite` par défaut |
 | `DB_HOST` | Hôte MariaDB, `localhost` par défaut |
 | `DB_PORT` | Port MariaDB, `3306` par défaut |
 | `DB_NAME` | Nom de la base, `jukebox` par défaut |
-| `DB_USER` | Utilisateur MariaDB, obligatoire |
+| `DB_USER` | Utilisateur MariaDB, obligatoire avec `mysql` |
 | `DB_PASS` | Mot de passe MariaDB |
 | `YOUTUBE_API_KEY` | Clé YouTube Data API v3, obligatoire pour ajouter des vidéos |
 
@@ -44,13 +69,16 @@ La recherche utilise `search.list`, qui consomme davantage de quota que `videos.
 
 ## Installation neuve
 
-1. Crée une base `jukebox` en `utf8mb4`.
-2. Importe `database/schema.sql`.
-3. Configure les variables d’environnement.
-4. Fais pointer la racine du site vers ce dossier.
-5. Ouvre `register.php` pour créer le premier compte.
+1. Crée `config.php` (voir [Configuration](#configuration)).
+2. Prépare la base :
+   - **SQLite** : rien à importer, le fichier est créé à la première visite. Le serveur web doit pouvoir écrire dans son dossier. S’il reste sous la racine du site, vérifie que `.htaccess` est bien appliqué ; sinon, place-le ailleurs avec `DB_PATH`.
+   - **MariaDB** : crée une base `jukebox` en `utf8mb4` et importe `database/schema.sql`.
+3. Fais pointer la racine du site vers ce dossier.
+4. Ouvre `register.php` pour créer le premier compte.
 
 ## Migration de l’existant
+
+Cette section ne concerne que MariaDB. Aucun outil ne copie une base MariaDB vers SQLite.
 
 Fais d’abord une sauvegarde complète. Le script `database/migrate.sql` est une migration unique, pas un script à rejouer.
 
@@ -102,6 +130,35 @@ Une page web ne peut pas garantir la continuation du son lorsque le navigateur p
 
 L’application utilise la Media Session API en meilleur effort pour afficher le titre, la pochette et les commandes lecture/pause/précédent/suivant sur les navigateurs compatibles. Cette API ne maintient pas le navigateur en vie et ne force pas le lecteur YouTube à continuer en tâche de fond. Une lecture garantie nécessite une application native avec un service audio au premier plan, ou l’application YouTube officielle selon les fonctions et l’abonnement disponibles sur l’appareil.
 
+## Limite de connexion
+
+Les échecs sont enregistrés dans la table `login_attempts` et purgés après 15 minutes. Une base SQLite existante reçoit la table automatiquement. **Sur une base MariaDB existante, importe `database/login_attempts.sql` avant de déployer**, sinon la connexion échoue.
+
+L’IP est celle de `REMOTE_ADDR`. Derrière un proxy inverse, configure le serveur web pour y rétablir l’IP du client (`mod_remoteip`, `real_ip`) ; sinon tous les visiteurs partagent la même limite.
+
+## Administration
+
+`bin/admin` gère le serveur en ligne de commande. Il utilise la même configuration que le site : vérifie la base visée avec `bin/admin stats`.
+
+```bash
+bin/admin                                  # toutes les commandes
+bin/admin users --search=alice
+bin/admin user:disable alice@example.com
+bin/admin user:delete alice@example.com    # demande confirmation, sauf avec --yes
+bin/admin playlists                        # avec leur propriétaire
+bin/admin stats
+bin/admin backup                           # copie SQLite dans database/
+```
+
+Il permet aussi de créer un compte, remplacer un mot de passe, transférer, masquer ou supprimer une playlist, lever un blocage de connexion et contrôler la cohérence de la base. Les commandes de lecture, sauf l’aide, acceptent `--json`.
+
+- Un compte désactivé est déconnecté immédiatement et ne peut plus se connecter. Ses données sont conservées et ses playlists publiques restent visibles.
+- Remplacer un mot de passe ne ferme pas les sessions déjà ouvertes.
+- Avec SQLite, lance l’outil avec l’utilisateur du serveur web (`sudo -u www-data bin/admin …`), pour que les fichiers créés lui restent accessibles.
+- Une sauvegarde contient les adresses e-mail et les mots de passe hachés : ne la laisse pas dans un dossier public.
+
+Une base SQLite existante reçoit la table `disabled_users` automatiquement. **Sur une base MariaDB existante, importe `database/disabled_users.sql` avant de déployer**, sinon la connexion échoue.
+
 ## Sécurité importante
 
 L’historique initial contenait des identifiants MariaDB et une clé API YouTube en clair. Révoque et régénère ces identifiants même s’ils ont été retirés des fichiers actuels. Leur suppression dans un nouveau commit ne les efface pas de l’historique Git.
@@ -109,7 +166,6 @@ L’historique initial contenait des identifiants MariaDB et une clé API YouTub
 ## Vérifications
 
 ```bash
-find . -name '*.php' -print0 | xargs -0 -n1 php -l
-php tests/app_test.php
-node --check assets/app.js
+make test        # sur SQLite
+make test-mysql  # les mêmes tests d’intégration sur MariaDB
 ```

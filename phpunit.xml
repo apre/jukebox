@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:noNamespaceSchemaLocation="vendor/phpunit/phpunit/phpunit.xsd"
+         bootstrap="tests/bootstrap.php"
+         cacheDirectory=".phpunit.cache"
+         colors="true"
+         failOnAllIssues="true"
+         displayDetailsOnAllIssues="true">
+  <testsuites>
+    <testsuite name="unit">
+      <directory>tests/Unit</directory>
+    </testsuite>
+    <testsuite name="integration">
+      <directory>tests/Integration</directory>
+    </testsuite>
+  </testsuites>
+  <php>
+    <!-- SQLite par défaut ; `make test-mysql` passe TEST_DB_DRIVER=mysql. -->
+    <env name="TEST_DB_DRIVER" value="sqlite"/>
+    <!-- MariaDB jetable lancée par `make test-db` : aucune valeur secrète ici. -->
+    <env name="TEST_DB_HOST" value="127.0.0.1"/>
+    <env name="TEST_DB_PORT" value="3308"/>
+    <env name="TEST_DB_NAME" value="jukebox_test"/>
+    <env name="TEST_DB_USER" value="jukebox_test"/>
+    <env name="TEST_DB_PASS" value="jukebox_test"/>
+  </php>
+</phpunit>
