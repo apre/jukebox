@@ -224,6 +224,102 @@ final class AdminConsoleTest extends IntegrationTestCase
         Server::configure([]);
     }
 
+    #[TestDox('Montre, publie, transfère et supprime les playlists de tous les comptes')]
+    public function testPlaylists(): void
+    {
+        $alice = $this->createUser('alice');
+        $this->createUser('bob');
+        $id = $this->createPlaylist($alice, false, ['Un', '<b>Deux</b>'])['id'];
+        $kept = $this->createPlaylist($alice, false, ['Trois'])['id'];
+        self::execute("UPDATE sessions SET nom = '<i>Rock</i>' WHERE id = ?", [$id]);
+        $playlist = static fn (): array => self::rows('SELECT fk_user, `public` FROM sessions WHERE id = ?', [$id])[0];
+
+        self::assertSame('login.php', $this->visitor()->get('admin_playlists.php')->location);
+        $browser = $this->login('alice');
+        self::assertSame(403, $browser->get('admin_playlists.php')->status);
+        self::assertSame(403, $browser->post('tr_admin.php', ['action' => 'playlist_delete', 'id' => $id])->status);
+
+        $body = $this->admin->get('admin_playlists.php')->body;
+        self::assertStringContainsString('&lt;i&gt;Rock', $body);
+        self::assertStringNotContainsString('<i>Rock', $body);
+        self::assertStringContainsString('Ma playlist', $body);
+        self::assertStringNotContainsString('Ma playlist', $this->admin->get('admin_playlists.php?q=ROCK')->body);
+        self::assertStringContainsString('Aucune playlist', $this->admin->get('admin_playlists.php?filter=public')->body);
+        $detail = $this->admin->get('admin_playlists.php?playlist=' . $id)->body;
+        self::assertStringContainsString('&lt;b&gt;Deux', $detail);
+        self::assertStringNotContainsString('Trois', $detail);
+
+        $this->act('playlist_public', $id);
+        self::assertSame(1, (int) $playlist()['public']);
+        $this->act('playlist_private', $id);
+        self::assertSame(0, (int) $playlist()['public']);
+
+        self::assertStringContainsString('Aucun compte', $this->act('playlist_transfer', $id, ['email' => 'personne@example.com']));
+        self::assertSame($alice, (int) $playlist()['fk_user']);
+        $this->act('playlist_transfer', $id, ['email' => 'BOB@example.com']);
+        self::assertNotSame($alice, (int) $playlist()['fk_user']);
+        self::assertStringNotContainsString('Rock', $this->admin->get('admin_playlists.php?user=' . $alice)->body);
+
+        $body = $this->act('playlist_delete', $id, ['playlist' => $id]);
+        self::assertStringContainsString('est supprimée', $body);
+        self::assertStringContainsString('Ma playlist', $body);
+        self::assertSame([$kept], array_map('intval', array_column(self::rows('SELECT id FROM sessions'), 'id')));
+        self::assertSame(['Trois'], array_column(self::rows('SELECT title FROM playlist'), 'title'));
+        self::assertStringContainsString('n’existe plus', $this->act('playlist_delete', $id));
+    }
+
+    #[TestDox('Montre et lève les blocages de connexion, par compte, par IP ou tous')]
+    public function testLogins(): void
+    {
+        $this->createUser('alice');
+        $insert = static function (string $ip, string $email, int $count): void {
+            for ($i = 0; $i < $count; $i++) {
+                self::execute('INSERT INTO login_attempts (ip, email_hash, attempted_at) VALUES (?, ?, ?)', [$ip, hash('sha256', $email), time()]);
+            }
+        };
+        $left = static fn (): int => (int) self::rows('SELECT COUNT(*) AS n FROM login_attempts')[0]['n'];
+        self::assertStringContainsString('Aucun échec récent', $this->admin->get('admin.php')->body);
+
+        $insert('192.0.2.1', 'inconnu@example.com', 1);
+        self::assertStringNotContainsString('>Bloqué<', $this->admin->get('admin.php')->body);
+        $insert('127.0.0.1', 'alice@example.com', 5);
+        $body = $this->admin->get('admin.php')->body;
+        self::assertStringContainsString('>Bloqué<', $body);
+        self::assertStringContainsString('Compte inconnu', $body);
+
+        $this->act('logins_clear', 0, ['target' => 'alice@example.com']);
+        self::assertSame(1, $left());
+        $this->login('alice');
+        self::assertStringContainsString('ni une IP', $this->act('logins_clear', 0, ['target' => 'nimporte']));
+        self::assertSame(1, $left());
+        $this->act('logins_clear', 0, ['target' => '192.0.2.1']);
+        self::assertSame(0, $left());
+
+        $insert('192.0.2.1', 'inconnu@example.com', 2);
+        $this->act('logins_clear', 0);
+        self::assertSame(0, $left());
+    }
+
+    #[TestDox('Autorise et interdit l’audio, aussi pour son propre compte')]
+    public function testAudio(): void
+    {
+        $alice = $this->createUser('alice');
+        foreach (['alice' => $alice, 'chef' => $this->adminId] as $name => $id) {
+            $allowed = function () use ($id) {
+                return (int) self::rows('SELECT offline_audio FROM users WHERE id = ?', [$id])[0]['offline_audio'];
+            };
+            self::assertStringContainsString('OFFLINE_AUDIO dans config.php', $this->act('audio_allow', $id));
+            self::assertSame(1, $allowed(), $name);
+            Server::configure(['OFFLINE_AUDIO' => '1']);
+            self::assertStringNotContainsString('OFFLINE_AUDIO', $this->act('audio_allow', $id));
+            self::assertStringContainsString('Interdire l’audio', $this->admin->get('admin.php?q=' . $name)->body);
+            $this->act('audio_deny', $id);
+            self::assertSame(0, $allowed(), $name);
+            self::assertStringContainsString('Autoriser l’audio', $this->admin->get('admin.php?q=' . $name)->body);
+            Server::configure([]);
+        }
+    }
+
     #[TestDox('Cherche, filtre et pagine les comptes, sans interpréter le HTML')]
     public function testList(): void
     {

@@ -1,6 +1,8 @@
 <?php
 
 require_once __DIR__ . '/bootstrap.php';
+require_once __DIR__ . '/audio_files.php';
+require_once __DIR__ . '/administration.php';
 
 require_post();
 $admin = require_admin();
@@ -9,9 +11,10 @@ verify_csrf();
 $field = function ($name) {
     return isset($_POST[$name]) && is_string($_POST[$name]) ? trim($_POST[$name]) : '';
 };
-$query = array_filter(['q' => $field('q'), 'filter' => $field('filter'), 'page' => $field('page')], 'strlen');
-$back = 'admin.php' . ($query ? '?' . http_build_query($query) : '');
 $action = $field('action');
+$on_playlist = strpos($action, 'playlist_') === 0;
+$query = array_filter(['q' => $field('q'), 'filter' => $field('filter'), 'user' => $field('user'), 'playlist' => $field('playlist'), 'page' => $field('page')], 'strlen');
+$back = ($on_playlist ? 'admin_playlists.php' : 'admin.php') . ($query ? '?' . http_build_query($query) : '');
 
 try {
     if ($action === 'create') {
@@ -27,13 +30,57 @@ try {
         redirect($back);
     }
 
+    if ($action === 'logins_clear') {
+        $target = $field('target');
+        clear_logins($target === '' ? null : $target);
+        set_flash('success', $target === '' ? 'Tous les blocages de connexion sont levés.' : 'Échecs de connexion effacés pour ' . $target . '.');
+        redirect($back);
+    }
+    if ($on_playlist) {
+        $playlists = fetch_playlists('s.id = ?', [(int) positive_int($field('id'))]);
+        if (!$playlists) {
+            throw new AccountError('Cette playlist n’existe plus.');
+        }
+        $playlist = $playlists[0];
+        $name = '« ' . $playlist['name'] . ' »';
+        switch ($action) {
+            case 'playlist_public':
+            case 'playlist_private':
+                $public = $action === 'playlist_public';
+                set_playlist_public($playlist['id'], $public);
+                $message = $name . ' est ' . ($public ? 'publique.' : 'privée.');
+                break;
+            case 'playlist_transfer':
+                $owners = fetch_users('u.email = ?', [strtolower($field('email'))]);
+                if (!$owners) {
+                    throw new AccountError('Aucun compte n’a cette adresse : la playlist n’a pas changé de propriétaire.');
+                }
+                transfer_playlist($playlist['id'], $owners[0]['id']);
+                $message = $name . ' appartient à ' . $owners[0]['email'] . '.';
+                break;
+            case 'playlist_delete':
+                delete_playlist($playlist['id']);
+                $message = $name . ' est supprimée.';
+                // Sa page de détail n’existe plus.
+                $back = 'admin_playlists.php';
+                if (!isset($query['playlist']) && $query) {
+                    $back .= '?' . http_build_query($query);
+                }
+                break;
+            default:
+                throw new AccountError('Action inconnue.');
+        }
+        set_flash('success', $message);
+        redirect($back);
+    }
+
     $users = fetch_users('u.id = ?', [(int) positive_int($field('id'))]);
     if (!$users) {
         throw new AccountError('Ce compte n’existe plus.');
     }
     $user = $users[0];
-    // Garantit aussi qu’il reste toujours un administrateur : celui qui agit.
-    if ($user['id'] === (int) $admin['id']) {
+    // Garantit aussi qu’il reste toujours un administrateur : celui qui agit. Le droit audio n’y change rien.
+    if ($user['id'] === (int) $admin['id'] && !in_array($action, ['audio_allow', 'audio_deny'], true)) {
         throw new AccountError('Tu ne peux pas modifier ton propre compte ici.');
     }
 
@@ -72,6 +119,15 @@ try {
         case 'demote':
             set_user_role($user['id'], 'user');
             $message = $user['email'] . ' n’a plus les droits d’administration.';
+            break;
+        case 'audio_allow':
+            set_user_offline_audio($user['id'], true);
+            $message = $user['email'] . ' peut envoyer ses fichiers audio.'
+                . (is_audio_enabled() ? '' : ' Il reste à ouvrir la fonction sur le site : OFFLINE_AUDIO dans config.php.');
+            break;
+        case 'audio_deny':
+            set_user_offline_audio($user['id'], false);
+            $message = $user['email'] . ' ne peut plus envoyer de fichiers audio. Ceux déjà envoyés sont conservés.';
             break;
         case 'delete':
             if (strtolower($field('confirm_email')) !== strtolower($user['email'])) {

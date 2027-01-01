@@ -3,8 +3,10 @@
 require_once __DIR__ . '/bootstrap.php';
 require_once __DIR__ . '/layout.php';
 require_once __DIR__ . '/audio_files.php';
+require_once __DIR__ . '/administration.php';
 
 const USERS_PER_PAGE = 25;
+const LOGINS_SHOWN = 50;
 
 $admin = require_admin();
 $search = isset($_GET['q']) && is_string($_GET['q']) ? trim($_GET['q']) : '';
@@ -35,6 +37,11 @@ $migrations = applied_migrations(db());
 $audio = audio_totals();
 $open = is_registration_open();
 $can_mail = mail_sender() !== '';
+$logins = recent_logins();
+// Une attaque peut en produire beaucoup : les blocages d’abord, puis les plus récents.
+usort($logins, function ($a, $b) {
+    return [$b['blocked'], $b['last_at']] <=> [$a['blocked'], $a['last_at']];
+});
 
 $view = function ($changes = []) use ($search, $filter, $page) {
     $query = array_filter(array_merge(['q' => $search, 'filter' => $filter === 'all' ? '' : $filter, 'page' => $page > 1 ? $page : ''], $changes), 'strlen');
@@ -56,6 +63,7 @@ render_header('Administration', $admin);
     <p class="eyebrow">Console</p>
     <h1>Administration</h1>
   </div>
+  <a class="button button-secondary" href="admin_playlists.php">Gérer les playlists</a>
 </div>
 
 <dl class="stat-grid">
@@ -112,6 +120,44 @@ render_header('Administration', $admin);
   </section>
 </div>
 
+<section class="panel" aria-labelledby="logins-title">
+  <h2 id="logins-title">Échecs de connexion</h2>
+  <p class="muted">Depuis <?= LOGIN_WINDOW / 60 ?> minutes. Bloqué après <?= LOGIN_MAX_PER_ACCOUNT ?> échecs pour un compte ou <?= LOGIN_MAX_PER_IP ?> au total, depuis la même IP.</p>
+  <?php if (!$logins): ?>
+    <p>Aucun échec récent.</p>
+  <?php else: ?>
+    <ul class="user-list">
+      <?php foreach (array_slice($logins, 0, LOGINS_SHOWN) as $login): ?>
+        <li class="user-row">
+          <div class="user-main">
+            <strong><?= e($login['email'] === null ? 'Compte inconnu' : $login['email']) ?></strong>
+            <?php if ($login['blocked']): ?><span class="visibility visibility-private">Bloqué</span><?php endif; ?>
+            <p class="muted">IP <?= e($login['ip']) ?> · <?= $login['failures'] ?> échec<?= $login['failures'] > 1 ? 's' : '' ?> · dernier le <?= e($login['last_at']) ?> UTC</p>
+          </div>
+          <div class="user-actions-body">
+            <?php foreach (['ce compte' => $login['email'], 'cette IP' => $login['ip']] as $label => $target): ?>
+              <?php if ((string) $target !== ''): ?>
+                <form method="post" action="tr_admin.php">
+                  <?= $fields('logins_clear') ?>
+                  <input type="hidden" name="target" value="<?= e($target) ?>">
+                  <button class="button button-secondary button-small" type="submit">Débloquer <?= e($label) ?></button>
+                </form>
+              <?php endif; ?>
+            <?php endforeach; ?>
+          </div>
+        </li>
+      <?php endforeach; ?>
+    </ul>
+    <?php if (count($logins) > LOGINS_SHOWN): ?>
+      <p class="muted">Et <?= count($logins) - LOGINS_SHOWN ?> de plus : <code>bin/admin logins</code> les montre tous.</p>
+    <?php endif; ?>
+    <form method="post" action="tr_admin.php" data-confirm="Lever tous les blocages de connexion ?">
+      <?= $fields('logins_clear') ?>
+      <button class="button button-secondary button-small" type="submit">Tout débloquer</button>
+    </form>
+  <?php endif; ?>
+</section>
+
 <section class="panel" aria-labelledby="users-title">
   <h2 id="users-title">Comptes</h2>
   <form class="admin-filters" method="get" action="admin.php">
@@ -138,13 +184,19 @@ render_header('Administration', $admin);
           <?php if ($item['role'] === 'admin'): ?><span class="visibility visibility-public">Admin</span><?php endif; ?>
           <?php if ($item['disabled_at'] !== null): ?><span class="visibility visibility-private">Désactivé</span><?php endif; ?>
           <p class="muted"><?= e($item['email']) ?></p>
-          <p class="muted"><?= $item['playlists'] ?> playlist<?= $item['playlists'] > 1 ? 's' : '' ?> · <?= $item['tracks'] ?> piste<?= $item['tracks'] > 1 ? 's' : '' ?> · inscrit le <?= e(substr($item['created_at'], 0, 10)) ?></p>
+          <p class="muted"><a href="admin_playlists.php?user=<?= $item['id'] ?>"><?= $item['playlists'] ?> playlist<?= $item['playlists'] > 1 ? 's' : '' ?></a> · <?= $item['tracks'] ?> piste<?= $item['tracks'] > 1 ? 's' : '' ?> · inscrit le <?= e(substr($item['created_at'], 0, 10)) ?></p>
           <?php if ($item['audio_files'] > 0 || $item['offline_audio']): ?>
             <p class="muted">Audio : <?= $item['audio_files'] ?> fichier<?= $item['audio_files'] > 1 ? 's' : '' ?> · <?= e(format_audio_usage($item['audio_size'])) ?><?= $item['offline_audio'] ? '' : ' · non autorisé' ?></p>
           <?php endif; ?>
         </div>
         <?php if ($self): ?>
-          <a class="button button-secondary button-small" href="settings.php">Ton compte</a>
+          <div class="user-actions-body">
+            <a class="button button-secondary button-small" href="settings.php">Ton compte</a>
+            <form method="post" action="tr_admin.php">
+              <?= $fields($item['offline_audio'] ? 'audio_deny' : 'audio_allow', $item['id']) ?>
+              <button class="button button-secondary button-small" type="submit"><?= $item['offline_audio'] ? 'Interdire l’audio' : 'Autoriser l’audio' ?></button>
+            </form>
+          </div>
         <?php else: ?>
           <details class="user-actions">
             <summary class="button button-secondary button-small" aria-label="Gérer <?= e($item['display_name']) ?>">Gérer</summary>
@@ -166,6 +218,10 @@ render_header('Administration', $admin);
               <form method="post" action="tr_admin.php">
                 <?= $fields($item['role'] === 'admin' ? 'demote' : 'promote', $item['id']) ?>
                 <button class="button button-secondary button-small" type="submit"><?= $item['role'] === 'admin' ? 'Retirer l’administration' : 'Rendre admin' ?></button>
+              </form>
+              <form method="post" action="tr_admin.php">
+                <?= $fields($item['offline_audio'] ? 'audio_deny' : 'audio_allow', $item['id']) ?>
+                <button class="button button-secondary button-small" type="submit"><?= $item['offline_audio'] ? 'Interdire l’audio' : 'Autoriser l’audio' ?></button>
               </form>
               <form class="user-delete" method="post" action="tr_admin.php">
                 <?= $fields('delete', $item['id']) ?>

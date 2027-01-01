@@ -102,7 +102,8 @@ Il n'y a pas de framework : chaque URL correspond à un fichier PHP à la racine
 | `migrations.php` | Applique les migrations de `database/migrations/` |
 | `migrate.php` | Page qui liste et lance les migrations, avec les identifiants de `config.php` |
 | `accounts.php` | Comptes, rôles, administrateur initial, réglages du site et préférences |
-| `admin.php`, `tr_admin.php` | Console d'administration web et ses actions |
+| `admin.php`, `admin_playlists.php`, `tr_admin.php` | Console d'administration web et ses actions |
+| `administration.php` | Playlists de tous les comptes et blocages de connexion, communs à la console et à `bin/admin` |
 | `settings.php`, `tr_settings.php` | Réglages de l'utilisateur |
 | `layout.php` | En-tête et pied de page HTML |
 | `index.php` | Liste des playlists et page d'une playlist |
