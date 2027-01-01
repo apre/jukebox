@@ -10,6 +10,7 @@ Application PHP/MariaDB pour créer des playlists de vidéos YouTube, les organi
 - Lecture dans l’ordre de la playlist ou en mode aléatoire sans répétition immédiate.
 - Passage à la vidéo suivante piloté par l’API YouTube IFrame, sans rechargement de page.
 - Métadonnées et commandes Media Session en meilleur effort sur les navigateurs compatibles.
+- Recherche YouTube en texte brut avec cartes de résultats, lecture directe et ajout à la playlist.
 - Réorganisation par glisser-déposer ou avec les boutons Monter/Descendre, enregistrée en base avec restauration en cas d’échec.
 - Recherche instantanée des pistes avec suggestions, filtrage insensible aux accents et navigation clavier.
 - Titres visibles limités à 40 caractères, avec titre complet dans l’info-bulle et le lecteur.
@@ -21,7 +22,7 @@ Application PHP/MariaDB pour créer des playlists de vidéos YouTube, les organi
 
 - PHP 7.4 ou supérieur avec MySQLi et mysqlnd.
 - MariaDB 10.4 ou supérieur.
-- Une clé YouTube Data API v3 pour récupérer les titres et durées lors de l’ajout d’une vidéo.
+- Une clé YouTube Data API v3 pour récupérer les titres et durées, ajouter une vidéo et rechercher de nouveaux titres.
 - HTTPS en production, notamment pour les cookies sécurisés et la copie du lien de partage.
 
 ## Configuration
@@ -37,7 +38,9 @@ Définis les variables d’environnement du serveur web :
 | `DB_PASS` | Mot de passe MariaDB |
 | `YOUTUBE_API_KEY` | Clé YouTube Data API v3, obligatoire pour ajouter des vidéos |
 
-Ne committe pas ces valeurs. Restreins la clé API à YouTube Data API v3 et aux référents de ton site dans la console Google Cloud.
+Ne committe pas ces valeurs. Restreins la clé API à YouTube Data API v3 dans la console Google Cloud et, si possible, aux adresses IP du serveur. Une restriction par référent HTTP ne convient pas aux appels API effectués côté serveur.
+
+La recherche utilise `search.list`, qui consomme davantage de quota que `videos.list`. Elle est réservée au propriétaire de la playlist, déclenchée uniquement par le bouton ou Entrée, limitée à 10 résultats et mise en cache pendant 10 minutes dans la session pour éviter les appels répétés.
 
 ## Installation neuve
 
@@ -85,6 +88,7 @@ Tant que les clés étrangères ne sont pas ajoutées, l’application supprime 
 - Une playlist **privée** n’est visible que par son propriétaire connecté.
 - Une playlist **publique** est visible par tous et affiche un bouton de copie de son lien.
 - Le propriétaire ajoute une URL YouTube classique, courte, `shorts`, `live` ou `embed`.
+- Pour découvrir un titre, le propriétaire saisit du texte dans « Rechercher sur YouTube » puis valide avec Entrée ou le bouton. Chaque carte propose « Lire » pour une lecture directe sans modifier la playlist, ou « Ajouter » pour l’ajouter à la fin. Le bouton « Fermer » arrête la lecture directe.
 - Le mode de lecture choisi est mémorisé localement pour chaque playlist.
 - Pour rechercher, saisis un titre ou une partie du titre : la liste est filtrée et des suggestions apparaissent. Utilise les flèches et Entrée au clavier, ou clique une suggestion pour atteindre la piste.
 - Pour réorganiser, utilise la poignée `↕` ou les boutons `↑` et `↓`. Une recherche active est effacée avant le déplacement afin de toujours enregistrer la liste complète.

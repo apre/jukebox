@@ -760,6 +760,231 @@
     });
   }
 
+  function initYoutubeDiscovery() {
+    const form = document.getElementById('youtube-search-form');
+    const input = document.getElementById('youtube-search-query');
+    const submit = document.getElementById('youtube-search-submit');
+    const status = document.getElementById('youtube-search-status');
+    const container = document.getElementById('youtube-search-results');
+    const panel = document.getElementById('direct-player');
+    const frame = document.getElementById('direct-player-frame');
+    const title = document.getElementById('direct-player-title');
+    const close = document.getElementById('direct-player-close');
+    if (!form || !input || !submit || !status || !container) {
+      return;
+    }
+
+    let controller = null;
+
+    function setStatus(message, state) {
+      status.textContent = message;
+      status.dataset.state = state || '';
+    }
+
+    function durationText(duration) {
+      if (typeof duration !== 'number' || !Number.isFinite(duration) || duration < 0) {
+        return '';
+      }
+      const seconds = String(Math.floor(duration % 60)).padStart(2, '0');
+      return Math.floor(duration / 60) + ':' + seconds;
+    }
+
+    function hiddenField(formElement, name, value) {
+      const field = document.createElement('input');
+      field.type = 'hidden';
+      field.name = name;
+      field.value = value;
+      formElement.appendChild(field);
+    }
+
+    function setDirectTitle(value) {
+      if (!title) {
+        return;
+      }
+      title.dataset.fullTitle = value;
+      title.title = value;
+      let text = title.querySelector('.title-scroll-text');
+      if (!text) {
+        text = document.createElement('span');
+        text.className = 'title-scroll-text';
+        title.appendChild(text);
+      }
+      text.textContent = value;
+      title.classList.remove('is-scrollable');
+      refreshTitleScrollers();
+    }
+
+    function closeDirectPlayer() {
+      if (frame) {
+        frame.src = 'about:blank';
+        frame.title = 'Lecture directe YouTube';
+      }
+      if (panel) {
+        panel.hidden = true;
+      }
+      setDirectTitle('');
+    }
+
+    function openDirectPlayer(video) {
+      if (!panel || !frame) {
+        return;
+      }
+      frame.src = 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(video.id) + '?autoplay=1&rel=0';
+      frame.title = 'Lecture directe : ' + video.title;
+      setDirectTitle(video.title);
+      panel.hidden = false;
+      if (panel.scrollIntoView) {
+        const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        panel.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
+      }
+    }
+
+    function renderResults(items) {
+      container.textContent = '';
+      items.forEach(function (result) {
+        if (!result || typeof result.id !== 'string' || !/^[A-Za-z0-9_-]{11}$/.test(result.id)) {
+          return;
+        }
+        const video = {
+          id: result.id,
+          title: typeof result.title === 'string' && result.title ? result.title : 'Vidéo YouTube',
+          channel: typeof result.channel === 'string' ? result.channel : '',
+          duration: result.duration
+        };
+        const card = document.createElement('article');
+        card.className = 'youtube-result-card';
+        card.dataset.videoId = video.id;
+
+        const image = document.createElement('img');
+        image.src = 'https://i.ytimg.com/vi/' + encodeURIComponent(video.id) + '/mqdefault.jpg';
+        image.alt = '';
+        image.loading = 'lazy';
+        image.width = 120;
+        image.height = 68;
+
+        const body = document.createElement('div');
+        body.className = 'youtube-result-body';
+        const heading = document.createElement('h3');
+        heading.className = 'youtube-result-title title-scroll';
+        heading.dataset.fullTitle = video.title;
+        heading.title = video.title;
+        const headingText = document.createElement('span');
+        headingText.className = 'title-scroll-text';
+        headingText.textContent = video.title;
+        heading.appendChild(headingText);
+        const channel = document.createElement('p');
+        channel.className = 'youtube-result-channel';
+        channel.textContent = video.channel || 'YouTube';
+        const duration = document.createElement('p');
+        duration.className = 'youtube-result-duration';
+        duration.textContent = durationText(video.duration);
+        duration.hidden = duration.textContent === '';
+        body.appendChild(heading);
+        body.appendChild(channel);
+        body.appendChild(duration);
+
+        const actions = document.createElement('div');
+        actions.className = 'youtube-result-actions';
+        const play = document.createElement('button');
+        play.type = 'button';
+        play.className = 'button button-small button-secondary';
+        play.textContent = 'Lire';
+        play.addEventListener('click', function () {
+          openDirectPlayer(video);
+        });
+
+        const addForm = document.createElement('form');
+        addForm.method = 'post';
+        addForm.action = 'play_tr.php';
+        addForm.className = 'youtube-result-add';
+        const csrf = form.querySelector('[name="csrf"]');
+        const session = form.querySelector('[name="session"]');
+        hiddenField(addForm, 'csrf', csrf ? csrf.value : '');
+        hiddenField(addForm, 'session', session ? session.value : '');
+        hiddenField(addForm, 'url', 'https://www.youtube.com/watch?v=' + encodeURIComponent(video.id));
+        const add = document.createElement('button');
+        add.type = 'submit';
+        add.className = 'button button-small';
+        add.textContent = 'Ajouter';
+        addForm.appendChild(add);
+        addForm.addEventListener('submit', function () {
+          add.disabled = true;
+          add.textContent = 'Ajout…';
+        });
+        actions.appendChild(play);
+        actions.appendChild(addForm);
+        card.appendChild(image);
+        card.appendChild(body);
+        card.appendChild(actions);
+        container.appendChild(card);
+      });
+      refreshTitleScrollers();
+    }
+
+    if (close) {
+      close.addEventListener('click', closeDirectPlayer);
+    }
+
+    form.addEventListener('submit', async function (event) {
+      event.preventDefault();
+      const query = input.value.trim();
+      const length = Array.from(query).length;
+      if (length < 2 || length > 100) {
+        setStatus('La recherche doit contenir entre 2 et 100 caractères.', 'error');
+        input.focus();
+        return;
+      }
+      if (controller) {
+        controller.abort();
+      }
+      const currentController = new AbortController();
+      controller = currentController;
+      submit.disabled = true;
+      form.setAttribute('aria-busy', 'true');
+      setStatus('Recherche en cours…', 'saving');
+      container.textContent = '';
+
+      try {
+        const response = await fetch(form.action, {
+          method: 'POST',
+          body: new FormData(form),
+          credentials: 'same-origin',
+          headers: { 'Accept': 'application/json' },
+          signal: currentController.signal
+        });
+        let data = {};
+        try {
+          data = await response.json();
+        } catch (error) {
+          data = {};
+        }
+        if (!response.ok) {
+          throw new Error(data.error || 'La recherche a échoué (HTTP ' + response.status + ').');
+        }
+        if (!Array.isArray(data.results)) {
+          throw new Error('Réponse YouTube invalide.');
+        }
+        renderResults(data.results);
+        if (data.results.length) {
+          setStatus(data.results.length + ' résultat' + (data.results.length > 1 ? 's' : '') + '.', 'success');
+        } else {
+          setStatus('Aucun résultat pour cette recherche.', '');
+        }
+      } catch (error) {
+        if (error.name === 'AbortError') {
+          return;
+        }
+        setStatus(error.message || 'La recherche a échoué.', 'error');
+      } finally {
+        if (controller === currentController) {
+          controller = null;
+          submit.disabled = false;
+          form.removeAttribute('aria-busy');
+        }
+      }
+    });
+  }
+
   function initConfirmations() {
     document.querySelectorAll('form[data-confirm]').forEach(function (form) {
       form.addEventListener('submit', function (event) {
@@ -814,6 +1039,7 @@
       loadYouTube();
     }
     if (config.isOwner) {
+      initYoutubeDiscovery();
       initReorder();
     }
   }

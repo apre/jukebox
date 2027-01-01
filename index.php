@@ -96,6 +96,28 @@ render_header($playlist ? $playlist['nom'] : ($user ? 'Tes playlists' : 'Playlis
         <button class="button button-small" type="submit">Ajouter</button>
       </form>
     </section>
+
+    <section class="youtube-discovery" aria-labelledby="youtube-discovery-title">
+      <h2 id="youtube-discovery-title">Rechercher sur YouTube</h2>
+      <form id="youtube-search-form" class="add-track-form youtube-search-form" method="post" action="youtube_search.php">
+        <?= csrf_field() ?>
+        <input type="hidden" name="session" value="<?= e($hash) ?>">
+        <label class="sr-only" for="youtube-search-query">Rechercher un titre ou un artiste sur YouTube</label>
+        <input id="youtube-search-query" type="search" name="q" minlength="2" maxlength="100" placeholder="Titre, artiste, mots-clés…" autocomplete="off" required>
+        <button id="youtube-search-submit" class="button button-small" type="submit">Rechercher</button>
+      </form>
+      <p id="youtube-search-status" class="muted" aria-live="polite"></p>
+      <div id="youtube-search-results" class="youtube-search-results"></div>
+      <section id="direct-player" class="direct-player" aria-label="Lecture directe" hidden>
+        <div class="direct-player-heading">
+          <h2 id="direct-player-title" class="title-scroll" data-full-title="" title=""><span class="title-scroll-text"></span></h2>
+          <button id="direct-player-close" class="button button-small button-quiet" type="button">Fermer</button>
+        </div>
+        <div class="player-frame">
+          <iframe id="direct-player-frame" title="Lecture directe YouTube" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
+        </div>
+      </section>
+    </section>
   <?php endif; ?>
 
   <section class="tracks-section">

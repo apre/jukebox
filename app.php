@@ -261,18 +261,18 @@ function youtube_duration_to_seconds($duration)
     return ($hours * 3600) + ($minutes * 60) + $seconds;
 }
 
-function youtube_metadata($video_id)
+function youtube_api_get($path, $params)
 {
+    if (!in_array($path, ['search', 'videos'], true)) {
+        throw new InvalidArgumentException('Endpoint YouTube invalide.');
+    }
     $api_key = getenv('YOUTUBE_API_KEY');
     if (!is_string($api_key) || $api_key === '') {
         throw new RuntimeException('La variable YOUTUBE_API_KEY doit être définie.');
     }
 
-    $url = 'https://www.googleapis.com/youtube/v3/videos?' . http_build_query([
-        'id' => $video_id,
-        'part' => 'snippet,contentDetails',
-        'key' => $api_key,
-    ]);
+    $params['key'] = $api_key;
+    $url = 'https://www.googleapis.com/youtube/v3/' . $path . '?' . http_build_query($params);
     $context = stream_context_create([
         'http' => [
             'method' => 'GET',
@@ -290,7 +290,30 @@ function youtube_metadata($video_id)
     }
 
     $data = json_decode($response, true);
-    if (!is_array($data) || empty($data['items'][0])) {
+    if (!is_array($data)) {
+        throw new RuntimeException('Réponse YouTube invalide.');
+    }
+    if (isset($data['error'])) {
+        $code = isset($data['error']['code']) ? (int) $data['error']['code'] : 0;
+        error_log('YouTube API error ' . $code);
+        throw new RuntimeException('YouTube a refusé la requête. Vérifie la clé API et son quota.');
+    }
+    return $data;
+}
+
+function youtube_metadata($video_id, $fetcher = null)
+{
+    if ($fetcher === null) {
+        $fetcher = 'youtube_api_get';
+    }
+    if (!is_callable($fetcher)) {
+        throw new InvalidArgumentException('Fetch YouTube invalide.');
+    }
+    $data = call_user_func($fetcher, 'videos', [
+        'id' => $video_id,
+        'part' => 'snippet,contentDetails',
+    ]);
+    if (empty($data['items'][0])) {
         throw new RuntimeException('Vidéo YouTube introuvable.');
     }
 
@@ -302,4 +325,86 @@ function youtube_metadata($video_id)
     }
 
     return ['title' => $title, 'duration' => $duration];
+}
+
+function youtube_search_videos($query, $fetcher = null)
+{
+    $query = trim((string) $query);
+    if ($query === '') {
+        return [];
+    }
+    if ($fetcher === null) {
+        $fetcher = 'youtube_api_get';
+    }
+    if (!is_callable($fetcher)) {
+        throw new InvalidArgumentException('Fetch YouTube invalide.');
+    }
+
+    $search = call_user_func($fetcher, 'search', [
+        'part' => 'snippet',
+        'type' => 'video',
+        'videoEmbeddable' => 'true',
+        'safeSearch' => 'none',
+        'maxResults' => 10,
+        'q' => $query,
+    ]);
+    $items = isset($search['items']) && is_array($search['items']) ? $search['items'] : [];
+    $ids = [];
+    $snippets = [];
+    foreach ($items as $item) {
+        $id = isset($item['id']['videoId']) && is_string($item['id']['videoId']) ? $item['id']['videoId'] : null;
+        if (!is_string($id) || !preg_match('/^[A-Za-z0-9_-]{11}$/', $id) || isset($snippets[$id])) {
+            continue;
+        }
+        $ids[] = $id;
+        $snippets[$id] = isset($item['snippet']) && is_array($item['snippet']) ? $item['snippet'] : [];
+        if (count($ids) >= 10) {
+            break;
+        }
+    }
+    if (!$ids) {
+        return [];
+    }
+
+    $details = call_user_func($fetcher, 'videos', [
+        'id' => implode(',', $ids),
+        'part' => 'contentDetails,status,snippet',
+    ]);
+    $detail_items = isset($details['items']) && is_array($details['items']) ? $details['items'] : [];
+    $videos = [];
+    foreach ($detail_items as $item) {
+        if (isset($item['id']) && is_string($item['id'])) {
+            $videos[$item['id']] = $item;
+        }
+    }
+
+    $results = [];
+    foreach ($ids as $id) {
+        if (!isset($videos[$id])) {
+            continue;
+        }
+        $video = $videos[$id];
+        $status = isset($video['status']) && is_array($video['status']) ? $video['status'] : [];
+        if (isset($status['embeddable']) && !$status['embeddable']) {
+            continue;
+        }
+        if (isset($status['privacyStatus']) && $status['privacyStatus'] !== 'public') {
+            continue;
+        }
+
+        $snippet = isset($video['snippet']) && is_array($video['snippet']) ? $video['snippet'] : $snippets[$id];
+        $title = isset($snippet['title']) ? trim(html_entity_decode((string) $snippet['title'], ENT_QUOTES | ENT_HTML5, 'UTF-8')) : '';
+        if ($title === '') {
+            continue;
+        }
+        $channel = isset($snippet['channelTitle']) ? trim(html_entity_decode((string) $snippet['channelTitle'], ENT_QUOTES | ENT_HTML5, 'UTF-8')) : '';
+        $duration = isset($video['contentDetails']['duration']) ? youtube_duration_to_seconds($video['contentDetails']['duration']) : null;
+        $results[] = [
+            'id' => $id,
+            'title' => $title,
+            'channel' => $channel,
+            'duration' => $duration,
+        ];
+    }
+    return $results;
 }
