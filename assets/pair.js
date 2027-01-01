@@ -35,6 +35,18 @@ function start() {
     input.value = code;
     button.focus();
   }
+  const keep = document.getElementById('pair-keep');
+  const password = document.getElementById('pair-password');
+  if (keep) {
+    keep.onchange = function () {
+      document.getElementById('pair-keep-details').hidden = !keep.checked;
+      password.required = keep.checked;
+      if (keep.checked) {
+        password.focus();
+      }
+    };
+    keep.onchange(); // un navigateur peut recocher la case au rechargement
+  }
   form.onsubmit = async function (event) {
     event.preventDefault();
     button.disabled = true;
@@ -44,9 +56,12 @@ function start() {
         throw new Error('il faut ouvrir le site en HTTPS');
       }
       const module = await import(new URL(section.dataset.module, document.baseURI).href);
-      const storage = module.openStorage({ account: Number(section.dataset.account), csrf: section.dataset.csrf });
-      await storage.pair(input.value);
+      const storage = module.openStorage({ account: Number(section.dataset.account), email: section.dataset.email, csrf: section.dataset.csrf });
+      await storage.pair(input.value, keep && keep.checked ? password.value : '');
       input.value = '';
+      if (keep) {
+        password.value = '';
+      }
       form.hidden = true;
       status.textContent = 'C’est fait : ce navigateur lit maintenant tes fichiers audio.';
       document.getElementById('pair-done').hidden = false;

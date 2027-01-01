@@ -2,6 +2,7 @@
 
 require_once __DIR__ . '/bootstrap.php';
 require_once __DIR__ . '/layout.php';
+require_once __DIR__ . '/audio_files.php';
 
 // Seule page où revenir après la connexion : une adresse libre servirait à tromper l’utilisateur.
 $pairing = (isset($_REQUEST['next']) ? $_REQUEST['next'] : '') === 'pair';
@@ -37,7 +38,7 @@ render_header('Connexion');
   <p class="eyebrow">Heureux de te revoir</p>
   <h1>Connexion</h1>
   <?php if ($error): ?><div class="flash flash-error" role="alert"><?= e($error) ?></div><?php endif; ?>
-  <form class="stack-form" method="post" action="login.php">
+  <form class="stack-form" method="post" action="login.php"<?php if (is_audio_enabled()): ?> data-audio-password="login" data-module="<?= e(asset('assets/storage.js')) ?>"<?php endif; ?>>
     <?= csrf_field() ?>
     <?php if ($pairing): ?><input type="hidden" name="next" value="pair"><?php endif; ?>
     <label>Adresse e-mail
@@ -55,4 +56,5 @@ render_header('Connexion');
     <p class="auth-switch">Les inscriptions sont fermées : demande un compte à l’administration.</p>
   <?php endif; ?>
 </section>
+<?php if (is_audio_enabled()): ?><script type="module" src="<?= e(asset('assets/password.js')) ?>"></script><?php endif; ?>
 <?php render_footer(); ?>

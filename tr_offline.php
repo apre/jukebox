@@ -4,7 +4,9 @@
  * Navigateurs du propriétaire, en JSON. Action « device » :
  *   avec public_key, et session facultative : enregistre ce navigateur ;
  *   avec id : renvoie la clé du compte chiffrée pour lui, null s’il n’est pas autorisé.
+ *   Pas encore autorisé, il reçoit aussi password_key : voir l’action « password ».
  * Action « authorize », avec id et wrapped_key : dépose cette clé, que le navigateur tient de « jb pair ».
+ * Action « password », avec password et password_key : garde la clé du compte chiffrée avec ce mot de passe.
  * Comme audio.php, répond 404 à tous ceux que la fonction ne concerne pas.
  */
 
@@ -41,13 +43,25 @@ if ($field('action') === 'authorize') {
     db_query('UPDATE audio_devices SET wrapped_key = ? WHERE id = ?', [$field('wrapped_key'), $device['id']]);
     json_response(200, ['ok' => true]);
 }
+if ($field('action') === 'password') {
+    try {
+        confirm_password($user, $field('password'));
+    } catch (AccountError $exception) {
+        json_response(422, ['error' => $exception->getMessage()]);
+    }
+    $key = $field('password_key');
+    $key !== '' && save_audio_password_key($user['id'], $key) ? json_response(200, ['ok' => true]) : json_response(400, ['error' => 'Clé invalide.']);
+}
 if ($field('action') !== 'device') {
     json_response(400, ['error' => 'Requête invalide.']);
 }
 
 if ($field('id') !== '') {
     $device = db_query('SELECT id, wrapped_key FROM audio_devices WHERE id = ? AND fk_user = ?', [$field('id'), $user['id']])->fetch();
-    $device ? json_response(200, $device) : json_response(404, $not_found);
+    if (!$device) {
+        json_response(404, $not_found);
+    }
+    json_response(200, $device + ($device['wrapped_key'] === null ? ['password_key' => audio_password_key($user['id'])] : []));
 }
 
 // RSA 3072 bits, SPKI : toujours 422 octets, soit 564 caractères en base64. bin/jb vérifie la clé elle-même.
@@ -67,4 +81,4 @@ if ($field('session') === '') {
 if (!$has_file) {
     json_response(404, $not_found);
 }
-json_response(200, ['id' => add_audio_device($user['id'], $field('public_key')), 'wrapped_key' => null]);
+json_response(200, ['id' => add_audio_device($user['id'], $field('public_key')), 'wrapped_key' => null, 'password_key' => audio_password_key($user['id'])]);

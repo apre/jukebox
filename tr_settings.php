@@ -1,6 +1,7 @@
 <?php
 
 require_once __DIR__ . '/bootstrap.php';
+require_once __DIR__ . '/audio_files.php';
 
 require_post();
 $user = require_user();
@@ -14,27 +15,24 @@ $field = function ($name) {
 
 try {
     if ($field('action') === 'password') {
-        $ip = client_ip_key($_SERVER['REMOTE_ADDR']);
-        // Même limite qu’à la connexion : une session volée ne permet pas de deviner le mot de passe.
-        if (!register_login_attempt($user['email'], $ip)) {
-            throw new AccountError('Trop de tentatives. Réessaie dans ' . (LOGIN_WINDOW / 60) . ' minutes.');
-        }
-        $hash = db_query('SELECT password_hash FROM users WHERE id = ?', [$user['id']])->fetchColumn();
-        if (!password_verify($field('current_password'), $hash)) {
-            throw new AccountError('Le mot de passe actuel est incorrect.');
-        }
-        clear_login_attempts($user['email'], $ip);
+        confirm_password($user, $field('current_password'));
         if ($field('password') !== $field('password_confirmation')) {
             throw new AccountError('Les mots de passe ne correspondent pas.');
         }
         $remembered = remembered_user_id() === (int) $user['id'];
+        $had_audio_key = audio_password_key($user['id']) !== null;
         set_user_password($user, $field('password'));
+        // Rechiffrée par le navigateur (assets/password.js). Sinon, il faudra refaire « jb pair ».
+        $kept_audio_key = $had_audio_key && $field('audio_key') !== '' && save_audio_password_key($user['id'], $field('audio_key'));
         session_regenerate_id(true);
         if ($remembered) {
             // Les autres appareils sont oubliés, pas celui-ci.
             remember_device((int) $user['id']);
         }
-        $message = 'Mot de passe changé.';
+        $message = 'Mot de passe changé.' . ($had_audio_key && !$kept_audio_key ? ' Il n’ouvre plus tes fichiers audio : refais « jb pair » pour le réactiver.' : '');
+    } elseif ($field('action') === 'forget_audio_key') {
+        save_audio_password_key($user['id'], null);
+        $message = 'Ton mot de passe n’ouvre plus tes fichiers audio. Les navigateurs déjà autorisés le restent.';
     } else {
         // Seuls les réglages envoyés changent.
         save_user_settings($user['id'], array_intersect_key($_POST, user_setting_choices()));

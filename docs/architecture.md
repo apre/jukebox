@@ -122,6 +122,13 @@ Le schéma montre `jb devices`. **`jb pair` est plus simple** : il affiche un QR
 - Ce lien n’expire pas et ouvre tous les fichiers du compte : il se garde comme un mot de passe. Il faut aussi être connecté au compte pour télécharger les fichiers.
 - Au moment de l’import, un site piraté pourrait voler la clé. `jb devices` évite ce risque.
 
+**« Ouvrir mes fichiers avec mon mot de passe »**, case décochée par défaut de `pair.php`, évite de recommencer sur chaque navigateur. Le site garde alors la clé du compte chiffrée avec le mot de passe (PBKDF2, 600 000 tours, puis AES-GCM), dans `users.audio_password_key`.
+
+- À la connexion, `assets/password.js` tire du mot de passe une clé non extractible et la garde dans IndexedDB. La première playlist ouverte s’en sert pour autoriser le navigateur, puis l’efface. Le mot de passe n’est jamais gardé.
+- L’utilisateur change son mot de passe : son navigateur rechiffre la clé. L’administration ou `bin/admin` le remplace, ou `jb reset` : la copie est effacée, il faut refaire `jb pair`. Les navigateurs déjà autorisés le restent, sauf après `jb reset`.
+- Un navigateur déjà connecté ne connaît pas le mot de passe : il faut s’y déconnecter puis s’y reconnecter, ou utiliser `jb pair`.
+- **La protection baisse** : une base volée suffit à qui devine le mot de passe, et le site, qui reçoit celui-ci à chaque connexion, pourrait ouvrir la clé s’il était piraté.
+
 - Un titre qui a un fichier est lu depuis ce fichier, sans ouvrir YouTube. La case « Lire mes fichiers audio plutôt que YouTube » des réglages, cochée par défaut, permet de revenir à YouTube.
 - **YouTube prend le relais** tant que le navigateur n’est pas autorisé, ou si un fichier ne peut pas être lu. Un message dit pourquoi.
 - Le navigateur s’enregistre en ouvrant une playlist qui a au moins un fichier. Jamais autorisé, il est oublié après 30 jours.
@@ -140,6 +147,7 @@ Le schéma montre `jb devices`. **`jb pair` est plus simple** : il affiche un QR
 | `audio.php` | Envoie un fichier chiffré à son propriétaire |
 | `tr_offline.php` | Enregistre un navigateur et lui remet sa clé |
 | `pair.php`, `assets/pair.js` | Autorise un navigateur avec le lien de `jb pair` |
+| `assets/password.js` | Connexion et changement de mot de passe, quand il ouvre les fichiers |
 | `cli/qr.mjs` | QR code dans le terminal |
 | `assets/storage.js` | Clés du navigateur, téléchargement et déchiffrement ; le lecteur est dans `assets/app.js` |
 | `assets/jbx.js` | Chiffrement et déchiffrement, commun à l’outil et au téléphone |
@@ -148,6 +156,7 @@ Le schéma montre `jb devices`. **`jb pair` est plus simple** : il affiche un QR
 | `api_tokens` (table) | Ordinateurs connectés : empreinte du jeton, expiration |
 | `users.offline_audio` | Autorisation du compte |
 | `users.audio_key_id` | Empreinte du secret de l’utilisateur |
+| `users.audio_password_key` | Clé du compte chiffrée avec le mot de passe, si l’utilisateur l’a choisi |
 
 ## Ouvrir la fonction
 

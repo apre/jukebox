@@ -54,11 +54,28 @@ function create_user($email, $name, $password, $role = 'user')
     return (int) db()->lastInsertId();
 }
 
-/** Remplace le mot de passe, lève les blocages de connexion et oublie les appareils « Rester connecté » et bin/jb. */
+/** Redemande son mot de passe à un utilisateur connecté. Même limite qu’à la connexion : une session volée ne permet pas de le deviner. */
+function confirm_password($user, $password)
+{
+    $ip = client_ip_key($_SERVER['REMOTE_ADDR']);
+    if (!register_login_attempt($user['email'], $ip)) {
+        throw new AccountError('Trop de tentatives. Réessaie dans ' . (LOGIN_WINDOW / 60) . ' minutes.');
+    }
+    $hash = db_query('SELECT password_hash FROM users WHERE id = ?', [$user['id']])->fetchColumn();
+    if (!password_verify($password, $hash)) {
+        throw new AccountError('Le mot de passe actuel est incorrect.');
+    }
+    clear_login_attempts($user['email'], $ip);
+}
+
+/**
+ * Remplace le mot de passe, lève les blocages de connexion et oublie les appareils « Rester connecté » et bin/jb.
+ * La clé audio chiffrée avec l’ancien mot de passe ne s’ouvrirait plus : elle est oubliée aussi.
+ */
 function set_user_password($user, $password)
 {
     check_password($password);
-    db_query('UPDATE users SET password_hash = ? WHERE id = ?', [password_hash($password, PASSWORD_DEFAULT), $user['id']]);
+    db_query('UPDATE users SET password_hash = ?, audio_password_key = NULL WHERE id = ?', [password_hash($password, PASSWORD_DEFAULT), $user['id']]);
     db_query('DELETE FROM remember_tokens WHERE fk_user = ?', [$user['id']]);
     db_query('DELETE FROM api_tokens WHERE fk_user = ?', [$user['id']]);
     db_query('DELETE FROM login_attempts WHERE email_hash = ?', [hash('sha256', $user['email'])]);

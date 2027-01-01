@@ -17,7 +17,7 @@ header('Referrer-Policy: no-referrer');
 
 render_header('Autoriser ce navigateur', $user);
 ?>
-<section id="pair" class="auth-card"<?php if ($is_allowed): ?> data-account="<?= (int) $user['id'] ?>" data-csrf="<?= e(csrf_token()) ?>" data-module="<?= e(asset('assets/storage.js')) ?>"<?php endif; ?>>
+<section id="pair" class="auth-card"<?php if ($is_allowed): ?> data-account="<?= (int) $user['id'] ?>" data-email="<?= e($user['email']) ?>" data-csrf="<?= e(csrf_token()) ?>" data-module="<?= e(asset('assets/storage.js')) ?>"<?php endif; ?>>
   <p class="eyebrow">Fichiers audio</p>
   <h1>Autoriser ce navigateur</h1>
   <?php if (!$user): ?>
@@ -31,6 +31,18 @@ render_header('Autoriser ce navigateur', $user);
       <label>Code affiché par <code>bin/jb pair</code>
         <input id="pair-code" type="password" autocomplete="off" spellcheck="false" required>
       </label>
+      <?php if (audio_password_key($user['id']) === null): ?>
+        <label class="checkbox-label setting-checkbox"><input id="pair-keep" type="checkbox"> Ouvrir mes fichiers avec mon mot de passe</label>
+        <div id="pair-keep-details" hidden>
+          <p class="muted">Tes autres navigateurs seront autorisés dès la connexion, sans code. En échange, qui vole la base du site et devine ton mot de passe peut lire tes fichiers.</p>
+          <input class="sr-only" type="text" value="<?= e($user['email']) ?>" autocomplete="username" tabindex="-1" aria-hidden="true" readonly>
+          <label>Ton mot de passe Jukebox
+            <input id="pair-password" type="password" autocomplete="current-password">
+          </label>
+        </div>
+      <?php else: ?>
+        <p class="muted">Ton mot de passe ouvre déjà tes fichiers : un autre navigateur est autorisé dès la connexion.</p>
+      <?php endif; ?>
       <button class="button" type="submit">Autoriser ce navigateur</button>
     </form>
     <p id="pair-status" role="status"></p>

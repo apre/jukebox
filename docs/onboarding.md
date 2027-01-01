@@ -111,7 +111,7 @@ Il n'y a pas de framework : chaque URL correspond à un fichier PHP à la racine
 | `youtube_search.php` | Recherche YouTube (JSON) |
 | `spotify.php`, `spotify_import.php` | Import Spotify : lecture et correspondance des titres, puis requêtes JSON par lots |
 | `bin/admin` | Administration en ligne de commande (`bin/admin.php`) : comptes, playlists, statistiques |
-| `api.php`, `audio_files.php`, `audio.php`, `tr_offline.php`, `pair.php`, `assets/storage.js`, `assets/pair.js`, `bin/jb`, `cli/` | Fichiers audio de l'utilisateur : API, stockage, lecture dans le navigateur et outil en ligne de commande. Voir [Architecture](architecture.md) et [API](api.md) |
+| `api.php`, `audio_files.php`, `audio.php`, `tr_offline.php`, `pair.php`, `assets/storage.js`, `assets/pair.js`, `assets/password.js`, `bin/jb`, `cli/` | Fichiers audio de l'utilisateur : API, stockage, lecture dans le navigateur et outil en ligne de commande. Voir [Architecture](architecture.md) et [API](api.md) |
 | `assets/` | CSS et JavaScript, sans étape de compilation : `themes.css` pour les thèmes, `terminal.js` pour la console et les raccourcis |
 | `manifest.webmanifest`, `sw.js`, `offline.html`, `assets/pwa.js` | Application installable (PWA) : description, service worker, page hors connexion, bouton d'installation |
 | `database/migrations/` | Schéma de la base, étape par étape |

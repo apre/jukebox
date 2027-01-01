@@ -79,9 +79,19 @@ render_header('Réglages', $user);
 
 <section class="panel" aria-labelledby="password-title">
   <h2 id="password-title">Mot de passe</h2>
-  <form class="stack-form" method="post" action="tr_settings.php">
+  <?php $audio_key = is_audio_allowed($user) ? audio_password_key($user['id']) : null; ?>
+  <?php if ($audio_key !== null): ?>
+    <form class="stack-form" method="post" action="tr_settings.php">
+      <?= csrf_field() ?>
+      <input type="hidden" name="action" value="forget_audio_key">
+      <p>Ton mot de passe ouvre aussi tes fichiers audio : un nouveau navigateur est autorisé dès la connexion.</p>
+      <button class="button button-secondary button-small" type="submit">Ne plus l’utiliser pour mes fichiers</button>
+    </form>
+  <?php endif; ?>
+  <form class="stack-form" method="post" action="tr_settings.php"<?php if ($audio_key !== null): ?> data-audio-password="change" data-account="<?= (int) $user['id'] ?>" data-email="<?= e($user['email']) ?>" data-key="<?= e($audio_key) ?>" data-module="<?= e(asset('assets/storage.js')) ?>"<?php endif; ?>>
     <?= csrf_field() ?>
     <input type="hidden" name="action" value="password">
+    <?php if ($audio_key !== null): ?><input type="hidden" name="audio_key" value=""><?php endif; ?>
     <input class="sr-only" type="text" name="username" value="<?= e($user['email']) ?>" autocomplete="username" tabindex="-1" aria-hidden="true" readonly>
     <label>Mot de passe actuel
       <input type="password" name="current_password" autocomplete="current-password" required>
@@ -95,4 +105,5 @@ render_header('Réglages', $user);
     <button class="button" type="submit">Changer le mot de passe</button>
   </form>
 </section>
+<?php if ($audio_key !== null): ?><script type="module" src="<?= e(asset('assets/password.js')) ?>"></script><?php endif; ?>
 <?php render_footer(); ?>

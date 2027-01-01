@@ -213,6 +213,22 @@ function is_wrapped_audio_key($text)
     return (bool) preg_match('~^[A-Za-z0-9+/]{512}$~D', $text);
 }
 
+/** Clé du compte chiffrée avec son mot de passe, par le navigateur ; null si l’utilisateur ne l’a pas choisi. */
+function audio_password_key($user_id)
+{
+    return db_query('SELECT audio_password_key FROM users WHERE id = ?', [$user_id])->fetchColumn() ?: null;
+}
+
+/** $key : vecteur (12), clé (32) et authentification (16), en base64 ; null pour l’oublier. false : mal formée. */
+function save_audio_password_key($user_id, $key)
+{
+    if ($key !== null && !preg_match('~^[A-Za-z0-9+/]{80}$~D', $key)) {
+        return false;
+    }
+    db_query('UPDATE users SET audio_password_key = ? WHERE id = ?', [$key, $user_id]);
+    return true;
+}
+
 /** Enregistre la clé publique d’un navigateur et renvoie son id. L’utilisateur l’autorise ensuite avec « jb devices ». */
 function add_audio_device($user_id, $public_key)
 {
@@ -244,7 +260,7 @@ function reset_audio($user_id)
     db()->beginTransaction();
     try {
         $ids = db_query('SELECT id FROM audio_files WHERE fk_user = ?', [$user_id])->fetchAll(PDO::FETCH_COLUMN);
-        db_query('UPDATE users SET audio_key_id = NULL WHERE id = ?', [$user_id]);
+        db_query('UPDATE users SET audio_key_id = NULL, audio_password_key = NULL WHERE id = ?', [$user_id]);
         db_query('UPDATE audio_devices SET wrapped_key = NULL WHERE fk_user = ?', [$user_id]);
         db_query("UPDATE audio_files SET status = 'pending', size = 0, updated_at = ? WHERE fk_user = ?", [time(), $user_id]);
         db()->commit();

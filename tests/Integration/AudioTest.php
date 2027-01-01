@@ -348,6 +348,54 @@ final class AudioTest extends IntegrationTestCase
         }
     }
 
+    #[TestDox('Clé ouverte par le mot de passe : sur demande, rechiffrée par l’utilisateur, oubliée si l’administration le remplace')]
+    public function testPasswordKey(): void
+    {
+        $alice = $this->createAllowedUser('alice');
+        $this->connect('alice');
+        self::assertSame(204, $this->upload($this->track($alice), self::encrypted())->status);
+        $browser = $this->login('alice');
+        $register = ['action' => 'device', 'public_key' => self::publicKey()];
+        $device = $browser->postJson('tr_offline.php', $register)->json();
+        self::assertNull($device['password_key']);
+        self::assertStringContainsString('pair-keep', $browser->get('pair.php')->body);
+        self::assertStringNotContainsString('data-audio-password', $browser->get('settings.php')->body);
+
+        $stored = static fn (): ?string => self::rows('SELECT audio_password_key FROM users WHERE id = ?', [$alice])[0]['audio_password_key'];
+        $save = ['action' => 'password', 'password' => self::PASSWORD, 'password_key' => str_repeat('A', 80)];
+        self::assertSame(422, $browser->postJson('tr_offline.php', ['password' => 'faux'] + $save)->status);
+        self::assertSame(400, $browser->postJson('tr_offline.php', ['password_key' => 'courte'] + $save)->status);
+        self::assertSame(404, $this->visitor()->postJson('tr_offline.php', $save)->status);
+        self::assertNull($stored());
+        self::assertSame(200, $browser->postJson('tr_offline.php', $save)->status);
+        self::assertSame($save['password_key'], $stored());
+
+        $ask = ['action' => 'device', 'id' => $device['id']];
+        self::assertSame($save['password_key'], $browser->postJson('tr_offline.php', $ask)->json()['password_key']);
+        $browser->postJson('tr_offline.php', ['action' => 'authorize', 'id' => $device['id'], 'wrapped_key' => str_repeat('B', 512)]);
+        self::assertArrayNotHasKey('password_key', $browser->postJson('tr_offline.php', $ask)->json());
+        self::assertStringNotContainsString('pair-keep', $browser->get('pair.php')->body);
+
+        $change = static fn (string $old, string $new, string $key): array => ['action' => 'password', 'current_password' => $old, 'password' => $new, 'password_confirmation' => $new, 'audio_key' => $key];
+        $browser->post('tr_settings.php', $change('faux', 'un-autre-mot-de-passe', str_repeat('C', 80)));
+        self::assertSame($save['password_key'], $stored(), 'Mot de passe refusé : rien ne change.');
+        $browser->post('tr_settings.php', $change(self::PASSWORD, 'un-autre-mot-de-passe', str_repeat('C', 80)));
+        self::assertSame(str_repeat('C', 80), $stored());
+        $browser->post('tr_settings.php', $change('un-autre-mot-de-passe', self::PASSWORD, ''));
+        self::assertNull($stored(), 'Sans JavaScript, la clé ne s’ouvrirait plus.');
+        self::assertStringContainsString('jb pair', $browser->get('settings.php')->body);
+        $browser->post('tr_settings.php', $change(self::PASSWORD, 'un-autre-mot-de-passe', str_repeat('C', 80)));
+        self::assertNull($stored(), 'Changer de mot de passe n’active pas l’option.');
+
+        $save['password'] = 'un-autre-mot-de-passe';
+        $browser->postJson('tr_offline.php', $save);
+        $browser->post('tr_settings.php', ['action' => 'forget_audio_key']);
+        self::assertNull($stored());
+        $browser->postJson('tr_offline.php', $save);
+        $this->runProgram([PHP_BINARY, dirname(__DIR__, 2) . '/bin/admin.php', 'user:password', 'alice@example.com', '--yes']);
+        self::assertNull($stored());
+    }
+
     #[TestDox('pair.php : formulaire si la fonction est ouverte, et retour après la connexion')]
     public function testPairPage(): void
     {
