@@ -492,6 +492,18 @@
   margin: 0;
 }
 
+.device-list {
+  margin-block: 1rem;
+}
+
+.device-list > div {
+  grid-template-columns: 9rem 1fr;
+}
+
+.device-list dt {
+  color: var(--muted);
+}
+
 kbd {
   padding: 0.1rem 0.45rem;
   border: 1px solid var(--field-border);

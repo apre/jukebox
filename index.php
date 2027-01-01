@@ -3,6 +3,7 @@
 require_once __DIR__ . '/bootstrap.php';
 require_once __DIR__ . '/layout.php';
 require_once __DIR__ . '/spotify.php';
+require_once __DIR__ . '/audio_files.php';
 
 $user = current_user();
 $settings = user_settings($user);
@@ -11,11 +12,13 @@ $playlist = null;
 $tracks = [];
 $playlists = [];
 $is_owner = false;
+$audio_files = null; // vidéo => id du fichier. null : rien à montrer, les fichiers ne regardent que leur propriétaire.
 
 if ($hash !== '') {
     $playlist = load_playlist_or_exit($hash);
     $is_owner = is_playlist_owner($playlist, $user);
     $tracks = playlist_tracks((int) $playlist['id']);
+    $audio_files = $is_owner ? audio_ready_files($user) : null;
 } elseif ($user) {
     $user_id = (int) $user['id'];
     $playlists = db_query('SELECT s.*, u.display_name AS owner_name, (s.fk_user = ?) AS is_owner, (SELECT COUNT(*) FROM playlist p WHERE p.fk_session = s.id) AS track_count FROM sessions s LEFT JOIN users u ON u.id = s.fk_user WHERE s.fk_user = ? OR s.`public` = 1 ORDER BY is_owner DESC, s.nom ASC', [$user_id, $user_id])->fetchAll();
@@ -175,6 +178,13 @@ render_header($playlist ? $playlist['nom'] : ($user ? 'Tes playlists' : 'Playlis
               <span class="track-title title-scroll" title="<?= e($track['title']) ?>" data-full-title="<?= e($track['title']) ?>"><span class="title-scroll-text"><?= e(truncate_text($track['title'], 40)) ?></span></span>
               <span class="track-duration"><?= e(format_duration($track['duree'])) ?></span>
             </button>
+            <?php if ($audio_files !== null): ?>
+              <span class="track-audio">
+                <?php if (isset($audio_files[(string) $track['yt_code']])): ?>
+                  <svg width="16" height="16" viewBox="0 0 16 16" role="img" aria-label="Fichier audio présent"><title>Fichier audio présent</title><path d="M6 12V3l7-1.5v9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><circle cx="4.25" cy="12" r="1.9" fill="currentColor"/><circle cx="11.25" cy="10.5" r="1.9" fill="currentColor"/></svg>
+                <?php endif; ?>
+              </span>
+            <?php endif; ?>
             <?php if ($is_owner): ?>
               <form method="post" action="tr_del_playlist.php" data-confirm="Supprimer cette vidéo de la playlist ?">
                 <?= csrf_field() ?>
@@ -224,8 +234,13 @@ render_header($playlist ? $playlist['nom'] : ($user ? 'Tes playlists' : 'Playlis
   <?php endif; ?>
 
   <?php
-  $client_tracks = array_map(function ($track) {
-      return [
+  // Fichiers à lire à la place de YouTube. Absent de la page si rien n’est à lire.
+  $playable = $audio_files && user_settings($user)['audio_source'] === 'storage' ? $audio_files : [];
+  $has_playable = false;
+  $client_tracks = array_map(function ($track) use ($playable, &$has_playable) {
+      $code = (string) $track['yt_code'];
+      $has_playable = $has_playable || isset($playable[$code]);
+      return (isset($playable[$code]) ? ['audio' => $playable[$code]] : []) + [
           'id' => (int) $track['id'],
           'title' => (string) $track['title'],
           'videoId' => (string) $track['yt_code'],
@@ -242,7 +257,7 @@ render_header($playlist ? $playlist['nom'] : ($user ? 'Tes playlists' : 'Playlis
         'isOwner' => $is_owner,
         'csrf' => $is_owner ? csrf_token() : '',
         'reorderUrl' => 'tr_reorder.php',
-    ], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE) ?>;
+    ] + ($has_playable ? ['storage' => ['module' => asset('assets/storage.js'), 'account' => (int) $user['id']]] : []), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE) ?>;
   </script>
 <?php else: ?>
   <pre class="ascii-banner" aria-hidden="true">     _ _   _ _  _______ ____   _____  __

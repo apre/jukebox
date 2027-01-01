@@ -49,7 +49,7 @@ final class Browser
         throw new RuntimeException('Jeton CSRF introuvable.');
     }
 
-    private function request(string $method, string $path, string $body = '', array $headers = []): Response
+    public function request(string $method, string $path, string $body = '', array $headers = []): Response
     {
         if ($this->cookies) {
             $pairs = array_map(fn ($name, $value) => $name . '=' . $value, array_keys($this->cookies), $this->cookies);

@@ -201,6 +201,29 @@ final class AdminConsoleTest extends IntegrationTestCase
         self::assertSame('index.php', $this->visitor()->post('register.php', $form)->location);
     }
 
+    #[TestDox('Montre la place des fichiers audio, au total et par compte')]
+    public function testStorage(): void
+    {
+        self::assertStringContainsString('Aucun fichier.', $this->admin->get('admin.php')->body);
+        Server::configure(['OFFLINE_AUDIO' => '1', 'AUDIO_QUOTA_MB' => '100']);
+        $sizes = ['alice' => [10, 15], 'bob' => [50], 'zoe' => []];
+        foreach ($sizes as $name => $files) {
+            $id = $this->createUser($name);
+            foreach ($files as $i => $size) {
+                self::execute("INSERT INTO audio_files (id, fk_user, yt_code, status, size, updated_at) VALUES (?, ?, ?, 'ready', ?, 1)", ["$name-$i", $id, "code-$i", $size * 1024 * 1024]);
+            }
+        }
+        // Demandé, sans fichier : ne compte pas.
+        self::execute("INSERT INTO audio_files (id, fk_user, yt_code, updated_at) VALUES ('attente', ?, 'attente', 1)", [$id]);
+
+        $body = $this->admin->get('admin.php?filter=audio')->body;
+        self::assertStringContainsString('<strong>75,0 Mo</strong> : 3 fichiers, 2 comptes', $body);
+        self::assertStringContainsString('Audio : 2 fichiers · 25,0 Mo sur 100,0 Mo (25 %)', $body);
+        self::assertLessThan(strpos($body, 'alice@example.com'), strpos($body, 'bob@example.com'));
+        self::assertStringNotContainsString('zoe@example.com', $body);
+        Server::configure([]);
+    }
+
     #[TestDox('Cherche, filtre et pagine les comptes, sans interpréter le HTML')]
     public function testList(): void
     {

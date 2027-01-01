@@ -123,6 +123,17 @@ final class AdminTest extends IntegrationTestCase
         self::assertSame('index.php', $response->location);
     }
 
+    #[TestDox('Le mot de passe choisi est lu sur l’entrée standard ; --prompt exige un terminal')]
+    public function testChosenPassword(): void
+    {
+        $this->createUser('alice');
+        $this->succeed(['user:password', 'alice@example.com', '--stdin'], "un-autre-mot-de-passe\n");
+        self::assertStringContainsString('sans terminal', $this->admin(['user:password', 'alice@example.com', '--prompt'])['err']);
+        self::assertSame(2, $this->admin(['user:password', 'alice@example.com', '--prompt', '--stdin'])['code']);
+        $response = $this->visitor()->post('login.php', ['email' => 'alice@example.com', 'password' => 'un-autre-mot-de-passe']);
+        self::assertSame('index.php', $response->location);
+    }
+
     #[TestDox('Liste les playlists avec leur propriétaire, change leur visibilité, les transfère et les supprime')]
     public function testPlaylists(): void
     {
@@ -159,7 +170,13 @@ final class AdminTest extends IntegrationTestCase
         $this->createPlaylist($alice, false, ['Un']);
         $this->createPlaylist($alice);
 
+        self::execute("INSERT INTO audio_files (id, fk_user, yt_code, status, size, updated_at) VALUES ('a', ?, 'kDF_OSyIFTU', 'ready', 2097152, 1)", [$alice]);
+
         $stats = $this->json('stats');
+        self::assertSame([1, 2097152, 1], [$stats['audio']['files'], $stats['audio']['size'], $stats['audio']['users']]);
+        self::assertSame([['email' => 'alice@example.com', 'files' => 1, 'size' => 2097152]], $stats['top_audio']);
+        self::assertStringContainsString('2,0 Mo', $this->succeed(['users']));
+        self::assertStringContainsString('1 fichier(s), 2,0 Mo sur', $this->succeed(['user', 'alice@example.com']));
         self::assertSame(['users' => 2, 'sessions' => 3, 'playlist' => 2, 'login_attempts' => 0, 'disabled_users' => 0], $stats['rows']);
         self::assertSame([1, 1, 1, 1, 120, 2], [
             $stats['users_without_playlist'], $stats['playlists_public'], $stats['playlists_empty'],
@@ -292,7 +309,7 @@ final class AdminTest extends IntegrationTestCase
     {
         $help = $this->succeed([]);
         $source = (string) file_get_contents(dirname(__DIR__, 2) . '/bin/admin.php');
-        self::assertSame(25, preg_match_all('/^  ([a-z]+(?::[a-z]+)?)(?= )/m', $help, $matches));
+        self::assertSame(27, preg_match_all('/^  ([a-z]+(?::[a-z]+)?)(?= )/m', $help, $matches));
         foreach ($matches[1] as $name) {
             self::assertStringContainsString('function cmd_' . str_replace(':', '_', $name) . '(', $source);
             self::assertStringContainsString('Usage : bin/admin ' . $name, $this->succeed([$name, '--help']));

@@ -4,5 +4,5 @@
 
 # La racine du site est la racine du dépôt : bloque .env, .git, etc.
 RedirectMatch 404 "/\.(?!well-known/)"
-RedirectMatch 404 "/(bin|database|docs|tests|tmp|vendor)(/|$)"
+RedirectMatch 404 "/(bin|database|docs|tests|tmp|vendor|cli|tools)(/|$)"
 RedirectMatch 404 "/(Makefile|justfile|[^/]*\.sqlite[^/]*|README\.md|config(\.example)?\.php|composer\.(json|lock)|phpunit\.xml)$"

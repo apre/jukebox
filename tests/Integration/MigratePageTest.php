@@ -23,10 +23,10 @@ final class MigratePageTest extends IntegrationTestCase
         migrate_database(self::db());
     }
 
-    /** La dernière migration est rejouable : l’oublier suffit à la remettre en attente. */
-    private function forgetLast(): string
+    /** Remet une migration en attente. Celle-ci est rejouable : SQLite n’ajoute pas deux fois une colonne. */
+    private function forgetMigration(): string
     {
-        $name = array_key_last(applied_migrations(self::db()));
+        $name = '0007_offline_audio';
         self::execute('DELETE FROM schema_migrations WHERE name = ?', [$name]);
         return $name;
     }
@@ -49,7 +49,7 @@ final class MigratePageTest extends IntegrationTestCase
     #[TestDox('Liste et applique les migrations pendant que le site répond 503')]
     public function testMigrate(): void
     {
-        $name = $this->forgetLast();
+        $name = $this->forgetMigration();
         self::assertSame(503, $this->visitor()->get('index.php')->status);
 
         $browser = $this->open();
@@ -67,7 +67,7 @@ final class MigratePageTest extends IntegrationTestCase
     #[TestDox('Sans connexion, ne montre rien et ne lance rien')]
     public function testVisitor(): void
     {
-        $name = $this->forgetLast();
+        $name = $this->forgetMigration();
         $browser = $this->visitor();
         self::assertStringNotContainsString($name, $browser->get('migrate.php')->body);
         self::assertSame(403, $this->send($browser, ['action' => 'migrate'])->status);
@@ -77,7 +77,7 @@ final class MigratePageTest extends IntegrationTestCase
     #[TestDox('Ni jeton CSRF absent, ni simple lien ne lance les migrations')]
     public function testCsrf(): void
     {
-        $name = $this->forgetLast();
+        $name = $this->forgetMigration();
         $browser = $this->open();
         self::assertSame(419, $browser->postWithoutCsrf('migrate.php', ['action' => 'migrate'])->status);
         $browser->get('migrate.php?action=migrate');

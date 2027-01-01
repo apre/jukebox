@@ -30,5 +30,12 @@ return [
     // domaine du site. Utilise la fonction mail() de PHP. Vide : envoi désactivé.
     // 'MAIL_FROM' => 'jukebox@example.com',
 
+    // Audio hors connexion : '1' laisse les comptes autorisés (bin/admin audio:allow)
+    // envoyer leurs fichiers, chiffrés, avec bin/jb. AUDIO_QUOTA_MB : place par compte.
+    // 'OFFLINE_AUDIO' => '1',
+    // 'AUDIO_QUOTA_MB' => '1000',
+    // Dossier des fichiers chiffrés, database/audio par défaut :
+    // 'AUDIO_PATH' => '/home/compte/donnees/audio',
+
     'YOUTUBE_API_KEY' => '',
 ];

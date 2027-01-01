@@ -23,6 +23,8 @@ Avec [just](https://just.systems), les mêmes commandes existent : `just run`, `
 | Document | Contenu |
 | --- | --- |
 | [Guide de démarrage](docs/onboarding.md) | Installer en local, tester, se repérer dans le code |
+| [Architecture](docs/architecture.md) | Le site, l’audio hors connexion et son chiffrement, avec schémas |
+| [API des fichiers audio](docs/api.md) | Spécification pour réécrire `bin/jb` dans un autre langage |
 | [Utilisation](docs/utilisation.md) | Playlists, recherche, thèmes, raccourcis clavier, lecture en tâche de fond |
 | [Installer l’application](docs/application.md) | Android, iPhone, ordinateur, essai en local |
 | [Import Spotify](docs/spotify.md) | Fonctionnement et limites |

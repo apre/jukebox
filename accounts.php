@@ -54,12 +54,30 @@ function create_user($email, $name, $password, $role = 'user')
     return (int) db()->lastInsertId();
 }
 
-/** Remplace le mot de passe, lève les blocages de connexion et oublie les appareils « Rester connecté ». */
+/** Redemande son mot de passe à un utilisateur connecté. Même limite qu’à la connexion : une session volée ne permet pas de le deviner. */
+function confirm_password($user, $password)
+{
+    $ip = client_ip_key($_SERVER['REMOTE_ADDR']);
+    if (!register_login_attempt($user['email'], $ip)) {
+        throw new AccountError('Trop de tentatives. Réessaie dans ' . (LOGIN_WINDOW / 60) . ' minutes.');
+    }
+    $hash = db_query('SELECT password_hash FROM users WHERE id = ?', [$user['id']])->fetchColumn();
+    if (!password_verify($password, $hash)) {
+        throw new AccountError('Le mot de passe actuel est incorrect.');
+    }
+    clear_login_attempts($user['email'], $ip);
+}
+
+/**
+ * Remplace le mot de passe, lève les blocages de connexion et oublie les appareils « Rester connecté » et bin/jb.
+ * La clé audio chiffrée avec l’ancien mot de passe ne s’ouvrirait plus : elle est oubliée aussi.
+ */
 function set_user_password($user, $password)
 {
     check_password($password);
-    db_query('UPDATE users SET password_hash = ? WHERE id = ?', [password_hash($password, PASSWORD_DEFAULT), $user['id']]);
+    db_query('UPDATE users SET password_hash = ?, audio_password_key = NULL WHERE id = ?', [password_hash($password, PASSWORD_DEFAULT), $user['id']]);
     db_query('DELETE FROM remember_tokens WHERE fk_user = ?', [$user['id']]);
+    db_query('DELETE FROM api_tokens WHERE fk_user = ?', [$user['id']]);
     db_query('DELETE FROM login_attempts WHERE email_hash = ?', [hash('sha256', $user['email'])]);
 }
 
@@ -113,6 +131,7 @@ function set_user_disabled($user_id, $disabled)
     } elseif (!is_user_disabled($user_id)) {
         db_query('INSERT INTO disabled_users (fk_user) VALUES (?)', [$user_id]);
         db_query('DELETE FROM remember_tokens WHERE fk_user = ?', [$user_id]);
+        db_query('DELETE FROM api_tokens WHERE fk_user = ?', [$user_id]);
     }
 }
 
@@ -126,6 +145,9 @@ function delete_user($user)
         db_query('DELETE FROM sessions WHERE fk_user = ?', [$user['id']]);
         db_query('DELETE FROM disabled_users WHERE fk_user = ?', [$user['id']]);
         db_query('DELETE FROM user_settings WHERE fk_user = ?', [$user['id']]);
+        db_query('DELETE FROM api_tokens WHERE fk_user = ?', [$user['id']]);
+        db_query('DELETE FROM audio_devices WHERE fk_user = ?', [$user['id']]);
+        db_query('DELETE FROM audio_files WHERE fk_user = ?', [$user['id']]);
         db_query('DELETE FROM remember_tokens WHERE fk_user = ?', [$user['id']]);
         db_query('DELETE FROM login_attempts WHERE email_hash = ?', [hash('sha256', $user['email'])]);
         db_query('DELETE FROM users WHERE id = ?', [$user['id']]);
@@ -141,21 +163,24 @@ function like_pattern($text)
     return '%' . strtr($text, ['!' => '!!', '%' => '!%', '_' => '!_']) . '%';
 }
 
-/** Comptes avec leur nombre de playlists et de pistes. $suffix : ORDER BY et LIMIT, jamais une saisie. */
+/** Comptes avec leur nombre de playlists, de pistes et de fichiers audio, et la place de ces derniers (octets). $suffix : ORDER BY et LIMIT, jamais une saisie. */
 function fetch_users($where = '1 = 1', $params = [], $suffix = 'ORDER BY u.id')
 {
     $users = db_query(
-        'SELECT u.id, u.email, u.display_name, u.role, u.created_at, d.disabled_at,
+        'SELECT u.id, u.email, u.display_name, u.role, u.offline_audio, u.created_at, d.disabled_at,
             (SELECT COUNT(*) FROM sessions s WHERE s.fk_user = u.id) AS playlists,
-            (SELECT COUNT(*) FROM playlist p JOIN sessions s ON s.id = p.fk_session WHERE s.fk_user = u.id) AS tracks
+            (SELECT COUNT(*) FROM playlist p JOIN sessions s ON s.id = p.fk_session WHERE s.fk_user = u.id) AS tracks,
+            (SELECT COUNT(*) FROM audio_files a WHERE a.fk_user = u.id AND a.status = \'ready\') AS audio_files,
+            (SELECT COALESCE(SUM(a.size), 0) FROM audio_files a WHERE a.fk_user = u.id) AS audio_size
         FROM users u LEFT JOIN disabled_users d ON d.fk_user = u.id
         WHERE ' . $where . ' ' . $suffix,
         $params
     )->fetchAll();
     foreach ($users as &$user) {
-        foreach (['id', 'playlists', 'tracks'] as $key) {
+        foreach (['id', 'playlists', 'tracks', 'audio_files', 'audio_size'] as $key) {
             $user[$key] = (int) $user[$key];
         }
+        $user['offline_audio'] = (bool) $user['offline_audio'];
     }
     return $users;
 }
@@ -262,6 +287,7 @@ function user_setting_choices()
         'autoplay' => ['on', 'off'],
         'shortcuts' => ['on', 'off'],
         'crt' => ['on', 'off'],
+        'audio_source' => ['storage', 'youtube'],
     ];
 }
 

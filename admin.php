@@ -2,6 +2,7 @@
 
 require_once __DIR__ . '/bootstrap.php';
 require_once __DIR__ . '/layout.php';
+require_once __DIR__ . '/audio_files.php';
 
 const USERS_PER_PAGE = 25;
 
@@ -11,6 +12,7 @@ $filters = [
     'all' => ['Tous', '1 = 1'],
     'admin' => ['Administration', "u.role = 'admin'"],
     'disabled' => ['Désactivés', 'd.fk_user IS NOT NULL'],
+    'audio' => ['Stockage audio, du plus gros au plus petit', "EXISTS (SELECT 1 FROM audio_files a WHERE a.fk_user = u.id AND a.status = 'ready')"],
 ];
 $filter = isset($_GET['filter']) && is_string($_GET['filter']) && isset($filters[$_GET['filter']]) ? $_GET['filter'] : 'all';
 
@@ -23,13 +25,14 @@ if ($search !== '') {
 $found = (int) db_query('SELECT COUNT(*) FROM users u LEFT JOIN disabled_users d ON d.fk_user = u.id WHERE ' . $where, $params)->fetchColumn();
 $pages = max(1, (int) ceil($found / USERS_PER_PAGE));
 $page = min($pages, positive_int(isset($_GET['page']) ? $_GET['page'] : 1) ?: 1);
-$users = fetch_users($where, $params, sprintf('ORDER BY u.id DESC LIMIT %d OFFSET %d', USERS_PER_PAGE, ($page - 1) * USERS_PER_PAGE));
+$users = fetch_users($where, $params, sprintf('ORDER BY %su.id DESC LIMIT %d OFFSET %d', $filter === 'audio' ? 'audio_size DESC, ' : '', USERS_PER_PAGE, ($page - 1) * USERS_PER_PAGE));
 
 $counts = db_query(
     "SELECT (SELECT COUNT(*) FROM users) AS users, (SELECT COUNT(*) FROM disabled_users) AS disabled,
         (SELECT COUNT(*) FROM sessions) AS playlists, (SELECT COUNT(*) FROM playlist) AS tracks"
 )->fetch();
 $migrations = applied_migrations(db());
+$audio = audio_totals();
 $open = is_registration_open();
 $can_mail = mail_sender() !== '';
 
@@ -93,6 +96,13 @@ render_header('Administration', $admin);
     </form>
     <h3 class="panel-subtitle">E-mails</h3>
     <p><?php if ($can_mail): ?>Envoyés depuis <strong><?= e(mail_sender()) ?></strong><?php else: ?>Désactivés : définis <code>MAIL_FROM</code> dans <code>config.php</code> pour envoyer les nouveaux mots de passe.<?php endif; ?></p>
+    <h3 class="panel-subtitle">Stockage audio</h3>
+    <?php if ($audio['files'] > 0): ?>
+      <p><strong><?= e(format_size($audio['size'])) ?></strong> : <?= $audio['files'] ?> fichier<?= $audio['files'] > 1 ? 's' : '' ?>, <?= $audio['users'] ?> compte<?= $audio['users'] > 1 ? 's' : '' ?>. <a href="admin.php?filter=audio">Voir par compte</a></p>
+    <?php else: ?>
+      <p>Aucun fichier.</p>
+    <?php endif; ?>
+    <p class="muted"><?= is_audio_enabled() ? 'Limite par compte : ' . e(format_size(audio_quota())) : 'Fonction fermée sur ce site' ?><?= $audio['free'] === null ? '' : ' · libre sur le disque : ' . e(format_size($audio['free'])) ?></p>
     <h3 class="panel-subtitle">Base de données</h3>
     <ul class="migration-list">
       <?php foreach ($migrations as $name => $date): ?>
@@ -129,6 +139,9 @@ render_header('Administration', $admin);
           <?php if ($item['disabled_at'] !== null): ?><span class="visibility visibility-private">Désactivé</span><?php endif; ?>
           <p class="muted"><?= e($item['email']) ?></p>
           <p class="muted"><?= $item['playlists'] ?> playlist<?= $item['playlists'] > 1 ? 's' : '' ?> · <?= $item['tracks'] ?> piste<?= $item['tracks'] > 1 ? 's' : '' ?> · inscrit le <?= e(substr($item['created_at'], 0, 10)) ?></p>
+          <?php if ($item['audio_files'] > 0 || $item['offline_audio']): ?>
+            <p class="muted">Audio : <?= $item['audio_files'] ?> fichier<?= $item['audio_files'] > 1 ? 's' : '' ?> · <?= e(format_audio_usage($item['audio_size'])) ?><?= $item['offline_audio'] ? '' : ' · non autorisé' ?></p>
+          <?php endif; ?>
         </div>
         <?php if ($self): ?>
           <a class="button button-secondary button-small" href="settings.php">Ton compte</a>

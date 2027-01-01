@@ -7,7 +7,7 @@ PORT         ?= 8000
 # Réglage lu comme le fait l'application : environnement, puis config.php, puis valeur par défaut.
 config        = $$(php -r 'require "connect_inc.php"; echo config_value($$argv[1], $$argv[2] ?? "");' $(1))
 
-.PHONY: help setup run migrate db-up db-down db-shell test lint test-unit test-integration test-mysql test-db test-db-down
+.PHONY: help setup run migrate db-up db-down db-shell test lint test-unit test-cli test-integration test-mysql test-db test-db-down
 
 help: ## Affiche cette aide
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | sed -E 's/:.*## /\t/' | expand -t 20
@@ -42,15 +42,18 @@ db-down: ## Arrête MariaDB (données conservées)
 db-shell: ## Ouvre un client SQL sur MariaDB
 	docker exec -it $(DB_CONTAINER) sh -c 'mariadb -u"$$MARIADB_USER" -p"$$MARIADB_PASSWORD" "$$MARIADB_DATABASE"'
 
-test: lint test-unit test-integration ## Lance toutes les vérifications
+test: lint test-unit test-cli test-integration ## Lance toutes les vérifications
 
 lint: ## Vérifie la syntaxe PHP et JavaScript
 	@find . -name '*.php' -not -path './vendor/*' -print0 | xargs -0 -n1 -P4 php -l >/dev/null
-	@for file in assets/*.js sw.js; do node --check "$$file" || exit 1; done
+	@for file in assets/*.js sw.js cli/*.mjs bin/jb; do node --check "$$file" || exit 1; done
 	@echo "Syntaxe OK."
 
 test-unit: ## Lance les tests unitaires (sans base)
 	vendor/bin/phpunit --testsuite unit --testdox
+
+test-cli: ## Lance les tests de bin/jb (Node, sans site ni réseau)
+	node --test tests/cli/*.test.mjs
 
 test-integration: ## Lance les tests sur une base SQLite jetable
 	vendor/bin/phpunit --testsuite integration --testdox

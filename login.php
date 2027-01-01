@@ -2,9 +2,13 @@
 
 require_once __DIR__ . '/bootstrap.php';
 require_once __DIR__ . '/layout.php';
+require_once __DIR__ . '/audio_files.php';
 
+// Seule page où revenir après la connexion : une adresse libre servirait à tromper l’utilisateur.
+$pairing = (isset($_REQUEST['next']) ? $_REQUEST['next'] : '') === 'pair';
+$next = $pairing ? 'pair.php' : 'index.php';
 if (current_user()) {
-    redirect('index.php');
+    redirect($next);
 }
 
 $error = null;
@@ -14,43 +18,18 @@ $remember = isset($_POST['remember']);
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verify_csrf();
     $email = strtolower(trim(isset($_POST['email']) ? (string) $_POST['email'] : ''));
-    $password = isset($_POST['password']) ? (string) $_POST['password'] : '';
-    $ip = client_ip_key($_SERVER['REMOTE_ADDR']);
-
-    if (!register_login_attempt($email, $ip)) {
-        http_response_code(429);
-        header('Retry-After: ' . LOGIN_WINDOW);
-        $error = 'Trop de tentatives. Réessaie dans ' . (LOGIN_WINDOW / 60) . ' minutes.';
-    } else {
-        seed_admin_quietly();
-        $user = db_query('SELECT id, password_hash FROM users WHERE email = ? LIMIT 1', [$email])->fetch();
-
-        if ($user && password_verify($password, $user['password_hash'])) {
-            clear_login_attempts($email, $ip);
-            // Seul moment où le mot de passe est connu : suit l’algorithme et le coût par défaut de PHP.
-            if (password_needs_rehash($user['password_hash'], PASSWORD_DEFAULT)) {
-                db_query('UPDATE users SET password_hash = ? WHERE id = ?', [password_hash($password, PASSWORD_DEFAULT), $user['id']]);
-            }
-            if (!is_user_disabled($user['id'])) {
-                session_regenerate_id(true);
-                $_SESSION['user_id'] = (int) $user['id'];
-                forget_device();
-                if ($remember) {
-                    remember_device((int) $user['id']);
-                }
-                redirect('index.php');
-            }
-            // Affiché seulement avec le bon mot de passe : ne révèle rien à un tiers.
-            $error = 'Ce compte est désactivé.';
-        } else {
-            $error = 'Adresse e-mail ou mot de passe incorrect.';
+    $result = authenticate_user($email, isset($_POST['password']) ? (string) $_POST['password'] : '');
+    $error = $result['error'];
+    if ($error === null) {
+        session_regenerate_id(true);
+        $_SESSION['user_id'] = $result['user_id'];
+        forget_device();
+        if ($remember) {
+            remember_device($result['user_id']);
         }
-        if (!$user) {
-            // Hachage factice, aussi long qu’une vérification : le délai de réponse
-            // ne doit pas révéler qu’aucun compte n’utilise cette adresse.
-            password_hash('factice', PASSWORD_DEFAULT);
-        }
+        redirect($next);
     }
+    http_response_code($result['status']);
 }
 
 render_header('Connexion');
@@ -59,8 +38,9 @@ render_header('Connexion');
   <p class="eyebrow">Heureux de te revoir</p>
   <h1>Connexion</h1>
   <?php if ($error): ?><div class="flash flash-error" role="alert"><?= e($error) ?></div><?php endif; ?>
-  <form class="stack-form" method="post" action="login.php">
+  <form class="stack-form" method="post" action="login.php"<?php if (is_audio_enabled()): ?> data-audio-password="login" data-module="<?= e(asset('assets/storage.js')) ?>"<?php endif; ?>>
     <?= csrf_field() ?>
+    <?php if ($pairing): ?><input type="hidden" name="next" value="pair"><?php endif; ?>
     <label>Adresse e-mail
       <input type="email" name="email" value="<?= e($email) ?>" maxlength="190" autocomplete="username" required autofocus>
     </label>
@@ -76,4 +56,5 @@ render_header('Connexion');
     <p class="auth-switch">Les inscriptions sont fermées : demande un compte à l’administration.</p>
   <?php endif; ?>
 </section>
+<?php if (is_audio_enabled()): ?><script type="module" src="<?= e(asset('assets/password.js')) ?>"></script><?php endif; ?>
 <?php render_footer(); ?>

@@ -2,7 +2,8 @@
 
 require_once __DIR__ . '/accounts.php';
 
-if (session_status() === PHP_SESSION_NONE) {
+// api.php n’a pas de session : chaque appel en laisserait une nouvelle sur le disque.
+if (session_status() === PHP_SESSION_NONE && !defined('JUKEBOX_NO_SESSION')) {
     $secure = !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off';
     session_set_cookie_params([
         'lifetime' => 0,
@@ -144,6 +145,43 @@ function register_login_attempt($email, $ip)
 function clear_login_attempts($email, $ip)
 {
     db_query('DELETE FROM login_attempts WHERE ip = ? AND email_hash = ?', [$ip, hash('sha256', $email)]);
+}
+
+/**
+ * Vérifie une adresse et un mot de passe, pour login.php et api.php. Renvoie
+ * [status, error, user_id] : error vaut null si la connexion est permise.
+ */
+function authenticate_user($email, $password)
+{
+    $refuse = function ($error, $status = 200) {
+        return ['status' => $status, 'error' => $error, 'user_id' => null];
+    };
+    $email = strtolower(trim($email));
+    $ip = client_ip_key($_SERVER['REMOTE_ADDR']);
+    if (!register_login_attempt($email, $ip)) {
+        header('Retry-After: ' . LOGIN_WINDOW);
+        return $refuse('Trop de tentatives. Réessaie dans ' . (LOGIN_WINDOW / 60) . ' minutes.', 429);
+    }
+    seed_admin_quietly();
+    $user = db_query('SELECT id, password_hash FROM users WHERE email = ? LIMIT 1', [$email])->fetch();
+    if (!$user) {
+        // Hachage factice, aussi long qu’une vérification : le délai de réponse
+        // ne doit pas révéler qu’aucun compte n’utilise cette adresse.
+        password_hash('factice', PASSWORD_DEFAULT);
+    }
+    if (!$user || !password_verify($password, $user['password_hash'])) {
+        return $refuse('Adresse e-mail ou mot de passe incorrect.');
+    }
+    clear_login_attempts($email, $ip);
+    // Seul moment où le mot de passe est connu : suit l’algorithme et le coût par défaut de PHP.
+    if (password_needs_rehash($user['password_hash'], PASSWORD_DEFAULT)) {
+        db_query('UPDATE users SET password_hash = ? WHERE id = ?', [password_hash($password, PASSWORD_DEFAULT), $user['id']]);
+    }
+    if (is_user_disabled($user['id'])) {
+        // Affiché seulement avec le bon mot de passe : ne révèle rien à un tiers.
+        return $refuse('Ce compte est désactivé.');
+    }
+    return ['status' => 200, 'error' => null, 'user_id' => (int) $user['id']];
 }
 
 /** Un compte désactivé (bin/admin) ne peut plus se connecter et perd sa session en cours. */

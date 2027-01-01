@@ -1,0 +1,3 @@
+#!/usr/bin/env node
+// Outil de l’utilisateur : voir cli/jb.mjs.
+import('../cli/jb.mjs');

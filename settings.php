@@ -2,6 +2,7 @@
 
 require_once __DIR__ . '/bootstrap.php';
 require_once __DIR__ . '/layout.php';
+require_once __DIR__ . '/audio_files.php';
 
 $user = require_user();
 $settings = user_settings($user);
@@ -47,13 +48,34 @@ render_header('Réglages', $user);
       </label>
     <?php endforeach; ?>
     <input type="hidden" name="autoplay" value="off">
-    <label class="checkbox-label">
+    <label class="checkbox-label setting-checkbox">
       <input type="checkbox" name="autoplay" value="on"<?= $settings['autoplay'] === 'on' ? ' checked' : '' ?>>
       <span>Lecture automatique à l’ouverture d’une playlist</span>
     </label>
+    <?php if (is_audio_allowed($user)): ?>
+      <div>
+        <?php // Une case décochée n’est pas envoyée : ce champ porte alors la réponse. ?>
+        <input type="hidden" name="audio_source" value="youtube">
+        <label class="checkbox-label setting-checkbox"><input type="checkbox" name="audio_source" value="storage"<?= $settings['audio_source'] === 'storage' ? ' checked' : '' ?>> Lire mes fichiers audio plutôt que YouTube, quand il y en a un</label>
+      </div>
+    <?php endif; ?>
     <button class="button" type="submit">Enregistrer</button>
   </form>
 </section>
+
+<?php if (is_audio_allowed($user)): ?>
+  <section id="device-audio" class="panel" aria-labelledby="device-title" data-account="<?= (int) $user['id'] ?>" data-csrf="<?= e(csrf_token()) ?>" data-module="<?= e(asset('assets/storage.js')) ?>">
+    <h2 id="device-title">Fichiers audio sur cet appareil</h2>
+    <p class="muted">Les titres écoutés sont gardés ici, chiffrés, pour ne pas être téléchargés de nouveau. Chaque navigateur a les siens.</p>
+    <dl class="key-list device-list">
+      <div><dt>Navigateur</dt><dd><span id="device-access">…</span> <a id="device-pair" href="pair.php" hidden>L’autoriser</a></dd></div>
+      <div><dt>Fichiers gardés</dt><dd id="device-files">…</dd></div>
+      <div><dt>Place disponible</dt><dd id="device-free">…</dd></div>
+    </dl>
+    <button id="device-clear" class="button button-secondary button-small" type="button" hidden>Vider le cache</button>
+  </section>
+  <script type="module" src="<?= e(asset('assets/device.js')) ?>"></script>
+<?php endif; ?>
 
 <section class="panel install-panel" aria-labelledby="install-title">
   <h2 id="install-title">Application</h2>
@@ -76,9 +98,19 @@ render_header('Réglages', $user);
 
 <section class="panel" aria-labelledby="password-title">
   <h2 id="password-title">Mot de passe</h2>
-  <form class="stack-form" method="post" action="tr_settings.php">
+  <?php $audio_key = is_audio_allowed($user) ? audio_password_key($user['id']) : null; ?>
+  <?php if ($audio_key !== null): ?>
+    <form class="stack-form" method="post" action="tr_settings.php">
+      <?= csrf_field() ?>
+      <input type="hidden" name="action" value="forget_audio_key">
+      <p>Ton mot de passe ouvre aussi tes fichiers audio : un nouveau navigateur est autorisé dès la connexion.</p>
+      <button class="button button-secondary button-small" type="submit">Ne plus l’utiliser pour mes fichiers</button>
+    </form>
+  <?php endif; ?>
+  <form class="stack-form" method="post" action="tr_settings.php"<?php if ($audio_key !== null): ?> data-audio-password="change" data-account="<?= (int) $user['id'] ?>" data-email="<?= e($user['email']) ?>" data-key="<?= e($audio_key) ?>" data-module="<?= e(asset('assets/storage.js')) ?>"<?php endif; ?>>
     <?= csrf_field() ?>
     <input type="hidden" name="action" value="password">
+    <?php if ($audio_key !== null): ?><input type="hidden" name="audio_key" value=""><?php endif; ?>
     <input class="sr-only" type="text" name="username" value="<?= e($user['email']) ?>" autocomplete="username" tabindex="-1" aria-hidden="true" readonly>
     <label>Mot de passe actuel
       <input type="password" name="current_password" autocomplete="current-password" required>
@@ -92,4 +124,5 @@ render_header('Réglages', $user);
     <button class="button" type="submit">Changer le mot de passe</button>
   </form>
 </section>
+<?php if ($audio_key !== null): ?><script type="module" src="<?= e(asset('assets/password.js')) ?>"></script><?php endif; ?>
 <?php render_footer(); ?>

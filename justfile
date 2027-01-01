@@ -41,6 +41,10 @@ lint *args:
 test-unit *args:
     @make --no-print-directory test-unit {{args}}
 
+# Lance les tests de bin/jb (Node, sans site ni réseau)
+test-cli *args:
+    @make --no-print-directory test-cli {{args}}
+
 # Lance les tests sur une base SQLite jetable
 test-integration *args:
     @make --no-print-directory test-integration {{args}}
