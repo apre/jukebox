@@ -1256,7 +1256,7 @@ input[readonly] {
 
 .sr-only {
   position: absolute;
-  width: 1px;
+  width: 1px !important; /* prime sur .stack-form input */
   height: 1px;
   padding: 0;
   overflow: hidden;
@@ -1427,6 +1427,13 @@ input[readonly] {
 
   .track-search-controls .button {
     padding-inline: 0.65rem;
+  }
+}
+
+/* Déjà dans l’application installée. */
+@media (display-mode: standalone) {
+  .install-panel {
+    display: none;
   }
 }
 

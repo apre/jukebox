@@ -27,6 +27,15 @@
 
 La console est ouverte d’office dans les thèmes terminal. `help` liste ses commandes : `ls`, `cd trip-hop`, `play 3`, `yt morcheeba`, `mk Ma playlist`, `theme amber`… Tab complète, les flèches rappellent l’historique, Échap ferme. L’égaliseur du lecteur ASCII est décoratif : une page ne peut pas lire le son du lecteur YouTube.
 
+## Installer l’application
+
+Jukebox s’installe depuis le navigateur, sans store. Il s’ouvre alors en plein écran, depuis sa propre icône. « Réglages » rappelle la marche à suivre et affiche un bouton « Installer Jukebox » quand le navigateur le permet.
+
+- **Android** : menu ⋮ de Chrome, puis « Installer l’application ».
+- **iPhone, iPad** : bouton Partager de Safari, puis « Sur l’écran d’accueil ».
+
+L’installation complète demande HTTPS. Sans connexion, l’application affiche une page d’attente : la musique vient de YouTube, rien n’est lisible hors ligne.
+
 ## Lecture en tâche de fond
 
 Une page web ne peut pas garantir la continuation du son lorsque le navigateur passe en tâche de fond ou est fermé. Le système mobile peut suspendre ou terminer l’onglet, et le lecteur YouTube intégré peut interrompre la lecture. Chrome et Firefox peuvent continuer l’audio dans certains cas, mais ce comportement ne peut pas être forcé par le site.

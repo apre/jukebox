@@ -46,7 +46,7 @@ test: lint test-unit test-integration ## Lance toutes les vérifications
 
 lint: ## Vérifie la syntaxe PHP et JavaScript
 	@find . -name '*.php' -not -path './vendor/*' -print0 | xargs -0 -n1 -P4 php -l >/dev/null
-	@for file in assets/*.js; do node --check "$$file" || exit 1; done
+	@for file in assets/*.js sw.js; do node --check "$$file" || exit 1; done
 	@echo "Syntaxe OK."
 
 test-unit: ## Lance les tests unitaires (sans base)

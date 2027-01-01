@@ -57,6 +57,8 @@ Si le port 8000 est pris : `make run PORT=8080`.
 - Le lien passe par [sslip.io](https://sslip.io), un DNS public qui traduit `192.168.1.2.sslip.io` en `192.168.1.2`, car YouTube refuse la lecture depuis une adresse IP. Les pages, elles, ne sortent pas du réseau.
 - Si le lien ne s'ouvre pas, ta box bloque peut-être ce type de nom : essaie `make run LAN_HOST=mon-pc.local`, avec le nom de ton ordinateur. Vérifie aussi son pare-feu.
 
+Ce lien est en HTTP : il montre le site, mais ne permet pas d'installer l'application, qui demande HTTPS ou `localhost`. Pour l'essayer sur Android, branche le téléphone en USB avec le débogage activé, lance `adb reverse tcp:8000 tcp:8000`, puis ouvre <http://localhost:8000> dans Chrome.
+
 ### Avec MariaDB (facultatif)
 
 1. Dans `config.php`, mets `DB_DRIVER` à `mysql`, `DB_HOST` à `127.0.0.1` (avec `localhost`, PDO utilise un socket Unix) et `DB_PORT` à `3307`, puis choisis `DB_USER` et `DB_PASS`.
@@ -109,6 +111,7 @@ Il n'y a pas de framework : chaque URL correspond à un fichier PHP à la racine
 | `spotify.php`, `spotify_import.php` | Import Spotify : lecture et correspondance des titres, puis requêtes JSON par lots |
 | `bin/admin` | Administration en ligne de commande (`bin/admin.php`) : comptes, playlists, statistiques |
 | `assets/` | CSS et JavaScript, sans étape de compilation : `themes.css` pour les thèmes, `terminal.js` pour la console et les raccourcis |
+| `manifest.webmanifest`, `sw.js`, `offline.html`, `assets/pwa.js` | Application installable (PWA) : description, service worker, page hors connexion, bouton d'installation |
 | `database/migrations/` | Schéma de la base, étape par étape |
 | `tests/` | Tests unitaires, tests d'intégration et leurs outils |
 

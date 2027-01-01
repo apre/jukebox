@@ -1,3 +1,7 @@
+<IfModule mod_mime.c>
+  AddType application/manifest+json .webmanifest
+</IfModule>
+
 # La racine du site est la racine du dépôt : bloque .env, .git, etc.
 RedirectMatch 404 "/\.(?!well-known/)"
 RedirectMatch 404 "/(bin|database|docs|tests|tmp|vendor)(/|$)"

@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111827">
+  <title>Hors connexion · Jukebox</title>
+  <style>
+    body { min-height: 100vh; margin: 0; padding: 2rem; box-sizing: border-box; display: grid; place-content: center; justify-items: center; background: #111827; color: #fff; font-family: system-ui, sans-serif; line-height: 1.5; text-align: center; }
+    p { max-width: 24rem; margin: 0 0 1.5rem; color: #cbd5e1; }
+    button { min-height: 2.75rem; padding: 0 1.25rem; border: 0; border-radius: 10px; background: #5b4bdb; color: #fff; font: inherit; font-weight: 700; }
+  </style>
+</head>
+<body>
+  <h1>Hors connexion</h1>
+  <p>Jukebox lit ses titres sur YouTube : il faut une connexion à Internet.</p>
+  <button type="button" onclick="location.reload()">Réessayer</button>
+  <script>addEventListener('online', function () { location.reload(); });</script>
+</body>
+</html>
