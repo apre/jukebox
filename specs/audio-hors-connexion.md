@@ -268,12 +268,6 @@ Un seul code pour les deux : AAC dans un fichier M4A, WebCrypto, Cache API, Inde
 
 La lecture écran éteint n'est donc vérifiée qu'à la fin. Si elle échoue, le repli décrit dans « PWA » ou Flutter ne changent que la partie téléphone : les étapes 1 et 2 restent utiles.
 
-## À décider
-
-| Question | Proposition |
-| --- | --- |
-| Effacer les copies à la déconnexion ? | Non : un bouton suffit pour un usage personnel |
-
 ## Décidé
 
 - Une clé par compte, gardée par le conteneur. Changer ou perdre son mot de passe ne fait rien rechiffrer (2027-01-01).
@@ -281,4 +275,5 @@ La lecture écran éteint n'est donc vérifiée qu'à la fin. Si elle échoue, l
 - Le conteneur tourne sur le Pi avec le site, ou sur une autre machine que le site pour Julien (2027-01-01).
 - La PWA vise l'iPhone et Android (2027-01-01).
 - Les fichiers sont stockés en local, sur le disque du site. Un S3 viendra peut-être plus tard (2027-01-01).
+- La déconnexion n'efface rien sur le téléphone : ni les copies, ni la clé. Seul « Tout effacer » les retire (2027-01-01).
 - Pas d'essai écran éteint préalable : il se fait à la fin, avec l'application complète (2027-01-01).
