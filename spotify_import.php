@@ -1,13 +1,21 @@
 <?php
 
 // Import en plusieurs requêtes, car une playlist demande une centaine de recherches.
-// La première (url) lit la playlist Spotify ; les suivantes (import) traitent
-// chacune quelques titres, jusqu’à ce que « remaining » vaille 0.
+// url : lit la playlist Spotify et met ses titres dans la file ; import : en traite
+// quelques-uns, à répéter jusqu’à ce que « remaining » vaille 0. La file est en base :
+// un import interrompu reprend où il en était, même depuis un autre appareil.
+// retry : remet les introuvables dans la file ; forget : retire un titre (id) ou « all ».
 
 require_once __DIR__ . '/bootstrap.php';
 require_once __DIR__ . '/spotify.php';
 
 const SPOTIFY_BATCH = 4;
+
+/** Titres du prochain lot, pour annoncer ce qui est en cours. */
+function spotify_next_labels($playlist_id)
+{
+    return array_map('spotify_track_label', spotify_stored_tracks($playlist_id, 'pending', SPOTIFY_BATCH));
+}
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     header('Allow: POST');
@@ -27,6 +35,24 @@ if (!$playlist || !is_playlist_owner($playlist, $user)) {
     json_response(404, ['error' => 'Playlist introuvable.']);
 }
 
+$playlist_id = (int) $playlist['id'];
+// Les recherches durent plusieurs secondes : les autres pages ne doivent pas attendre.
+session_write_close();
+
+if (isset($_POST['forget'])) {
+    if ($_POST['forget'] === 'all') {
+        db_query('DELETE FROM spotify_tracks WHERE fk_session = ?', [$playlist_id]);
+    } else {
+        db_query('DELETE FROM spotify_tracks WHERE fk_session = ? AND id = ?', [$playlist_id, positive_int($_POST['forget'])]);
+    }
+    json_response(200, ['remaining' => spotify_pending_count($playlist_id)]);
+}
+
+if (isset($_POST['retry'])) {
+    db_query("UPDATE spotify_tracks SET status = 'pending' WHERE fk_session = ?", [$playlist_id]);
+    json_response(200, ['remaining' => spotify_pending_count($playlist_id), 'next' => spotify_next_labels($playlist_id)]);
+}
+
 if (!isset($_POST['import'])) {
     $spotify_id = spotify_playlist_id(isset($_POST['url']) ? $_POST['url'] : '');
     if ($spotify_id === null) {
@@ -40,22 +66,28 @@ if (!isset($_POST['import'])) {
     if (!$source['tracks']) {
         json_response(422, ['error' => 'Cette playlist Spotify ne contient aucun titre.']);
     }
-    $import = bin2hex(random_bytes(8));
-    $_SESSION['spotify_import'] = ['id' => $import, 'playlist' => (int) $playlist['id'], 'tracks' => $source['tracks']];
+    $db = db();
+    $db->beginTransaction();
+    try {
+        if (!lock_playlist($playlist_id, (int) $user['id'])) {
+            throw new RuntimeException('Playlist introuvable.');
+        }
+        spotify_queue_tracks($playlist_id, $source['tracks']);
+        $db->commit();
+    } catch (Throwable $exception) {
+        $db->rollBack();
+        error_log($exception->getMessage());
+        json_response(500, ['error' => 'L’import n’a pas pu être enregistré.']);
+    }
     json_response(200, [
-        'import' => $import,
         'name' => $source['name'],
-        'remaining' => count($source['tracks']),
+        'remaining' => spotify_pending_count($playlist_id),
         'truncated' => $source['truncated'],
+        'next' => spotify_next_labels($playlist_id),
     ]);
 }
 
-$state = isset($_SESSION['spotify_import']) ? $_SESSION['spotify_import'] : null;
-if (!is_array($state) || $state['id'] !== $_POST['import'] || $state['playlist'] !== (int) $playlist['id']) {
-    json_response(409, ['error' => 'Cet import est terminé ou a été remplacé par un autre.']);
-}
-
-$batch = array_slice($state['tracks'], 0, SPOTIFY_BATCH);
+$batch = spotify_stored_tracks($playlist_id, 'pending', SPOTIFY_BATCH);
 try {
     $videos = spotify_resolve_tracks($batch);
 } catch (RuntimeException $exception) {
@@ -63,10 +95,10 @@ try {
 }
 
 $db = db();
-$playlist_id = (int) $playlist['id'];
 $added = 0;
 $existing = 0;
 $missing = [];
+$results = []; // journal affiché pendant l’import
 $db->beginTransaction();
 try {
     if (!lock_playlist($playlist_id, (int) $user['id'])) {
@@ -77,10 +109,16 @@ try {
     $position = (int) db_query('SELECT COALESCE(MAX(`position`), 0) FROM playlist WHERE fk_session = ?', [$playlist_id])->fetchColumn();
     foreach ($batch as $index => $track) {
         $video = $videos[$index];
+        $result = ['label' => spotify_track_label($track), 'status' => 'added', 'video' => $video === null ? '' : $video['title']];
         if ($video === null) {
-            $missing[] = spotify_track_label($track);
-        } elseif (isset($known[$video['id']])) {
+            $missing[] = $result['label'];
+            $results[] = ['status' => 'missing'] + $result;
+            db_query("UPDATE spotify_tracks SET status = 'missing' WHERE id = ?", [$track['id']]);
+            continue;
+        }
+        if (isset($known[$video['id']])) {
             $existing++;
+            $result['status'] = 'existing';
         } else {
             db_query(
                 'INSERT INTO playlist (title, yt_code, duree, fk_session, `position`) VALUES (?, ?, ?, ?, ?)',
@@ -89,6 +127,8 @@ try {
             $known[$video['id']] = true;
             $added++;
         }
+        db_query('DELETE FROM spotify_tracks WHERE id = ?', [$track['id']]);
+        $results[] = $result;
     }
     $db->commit();
 } catch (Throwable $exception) {
@@ -97,15 +137,11 @@ try {
     json_response(500, ['error' => 'Les titres n’ont pas pu être ajoutés.']);
 }
 
-$state['tracks'] = array_slice($state['tracks'], SPOTIFY_BATCH);
-if ($state['tracks']) {
-    $_SESSION['spotify_import'] = $state;
-} else {
-    unset($_SESSION['spotify_import']);
-}
 json_response(200, [
-    'remaining' => count($state['tracks']),
+    'remaining' => spotify_pending_count($playlist_id),
     'added' => $added,
     'existing' => $existing,
     'missing' => $missing,
+    'results' => $results,
+    'next' => spotify_next_labels($playlist_id),
 ]);

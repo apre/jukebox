@@ -18,10 +18,14 @@ function render_header($title, $user = null)
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="<?= e($color) ?>">
   <title><?= e($title) ?> · Jukebox</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="<?= e(asset('assets/icons/icon.svg')) ?>" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="<?= e(asset('assets/icons/apple-touch-icon.png')) ?>">
   <link rel="stylesheet" href="<?= e(asset('assets/app.css')) ?>">
   <link rel="stylesheet" href="<?= e(asset('assets/themes.css')) ?>">
   <script src="<?= e(asset('assets/app.js')) ?>" defer></script>
   <script src="<?= e(asset('assets/terminal.js')) ?>" defer></script>
+  <script src="<?= e(asset('assets/pwa.js')) ?>" defer></script>
 </head>
 <body>
 <header class="site-header">

@@ -1,10 +1,10 @@
 # Configuration
 
-En production, copie `config.example.php` vers `config.php` sur le serveur et remplis-le. PHP le lit à chaque requête, pour le site comme pour `bin/admin`, sans dotenvx ni variable d’environnement.
+Tous les réglages sont dans `config.php`, en local comme en production. PHP le lit à chaque requête, pour le site comme pour `bin/admin`. En local, `make setup` le crée. En production, copie `config.example.php` vers `config.php` sur le serveur et remplis-le.
 
 - Limite sa lecture : `chmod 600`, ou `640` si PHP tourne sous un autre utilisateur.
 - De préférence, garde les valeurs hors du dossier public. `config.php` ne contient alors que `<?php return require '/home/compte/secrets/jukebox.php';`.
-- N’envoie ni `.env` ni `.git` sur le serveur.
+- N’envoie ni `.git` ni ton `config.php` local sur le serveur.
 
 Une variable d’environnement du même nom, si le serveur en définit, passe avant `config.php`.
 
@@ -28,9 +28,9 @@ La recherche utilise `search.list`, qui consomme davantage de quota que `videos.
 
 ## Secrets
 
-En local, les secrets sont dans `.env`, ignoré par Git, et injectés par [dotenvx](https://dotenvx.com). En production, ils sont dans `config.php`, lui aussi ignoré par Git : voir le [haut de cette page](#configuration).
+Les secrets sont en clair dans `config.php`, ignoré par Git : voir le [haut de cette page](#configuration).
 
-La racine du site étant celle du dépôt, `.htaccess` bloque l’accès HTTP à `.env`, `.git` et aux fichiers internes. Ce fichier n’a d’effet que sous Apache avec `AllowOverride` : avec un autre serveur, ajoute une règle équivalente avant d’y déposer un `.env`.
+La racine du site étant celle du dépôt, `.htaccess` bloque l’accès HTTP à `config.php`, `.git` et aux fichiers internes. Ce fichier n’a d’effet que sous Apache avec `AllowOverride` : avec un autre serveur, ajoute une règle équivalente.
 
 ## Identifiants à révoquer
 

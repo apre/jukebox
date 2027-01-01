@@ -9,6 +9,7 @@ if (current_user()) {
 
 $error = null;
 $email = '';
+$remember = isset($_POST['remember']);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verify_csrf();
@@ -33,6 +34,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!is_user_disabled($user['id'])) {
                 session_regenerate_id(true);
                 $_SESSION['user_id'] = (int) $user['id'];
+                forget_device();
+                if ($remember) {
+                    remember_device((int) $user['id']);
+                }
                 redirect('index.php');
             }
             // Affiché seulement avec le bon mot de passe : ne révèle rien à un tiers.
@@ -62,6 +67,7 @@ render_header('Connexion');
     <label>Mot de passe
       <input type="password" name="password" autocomplete="current-password" required>
     </label>
+    <label class="checkbox-label"><input type="checkbox" name="remember" value="1"<?= $remember ? ' checked' : '' ?>> Rester connecté sur cet appareil</label>
     <button class="button" type="submit">Se connecter</button>
   </form>
   <?php if (is_registration_open()): ?>

@@ -6,7 +6,7 @@ Ce guide t'emmène d'une machine vide à l'application qui tourne en local, test
 
 | Outil | À quoi il sert |
 | --- | --- |
-| [asdf](https://asdf-vm.com/guide/getting-started.html) (0.16 ou plus) | Installe PHP, Node et dotenvx aux versions fixées dans `.tool-versions` |
+| [asdf](https://asdf-vm.com/guide/getting-started.html) (0.16 ou plus) | Installe PHP et Node aux versions fixées dans `.tool-versions` |
 | `make` et un compilateur C | asdf compile PHP à partir des sources |
 | [Docker](https://docs.docker.com/engine/install/) (facultatif) | Uniquement pour travailler avec MariaDB |
 
@@ -24,7 +24,7 @@ Depuis le dossier du projet :
 make setup
 ```
 
-Cette commande installe les outils et les dépendances Composer, puis crée `.env`. La première fois, la compilation de PHP prend plusieurs minutes. Tu peux la relancer sans risque : un `.env` existant est conservé.
+Cette commande installe les outils et les dépendances Composer, puis crée `config.php`, réglé sur SQLite. La première fois, la compilation de PHP prend plusieurs minutes. Tu peux la relancer sans risque : un `config.php` existant est conservé.
 
 ### La clé YouTube
 
@@ -33,7 +33,7 @@ Sans clé, tu peux créer des comptes et des playlists, mais pas chercher ni ajo
 1. Ouvre la [console Google Cloud](https://console.cloud.google.com) et crée un projet.
 2. Active **YouTube Data API v3**.
 3. Crée une clé API et restreins-la à cette API.
-4. Colle-la dans `.env`, à la ligne `YOUTUBE_API_KEY=`.
+4. Colle-la dans `config.php`, à la ligne `'YOUTUBE_API_KEY'`.
 
 Chaque développeur utilise sa propre clé.
 
@@ -43,7 +43,7 @@ Chaque développeur utilise sa propre clé.
 make run
 ```
 
-Ouvre <http://localhost:8000> et crée un compte avec « Créer un compte ». Pour un compte d'administration, décommente `ADMIN_EMAIL` et `ADMIN_PASSWORD` dans `.env` avant de lancer, puis connecte-toi avec. `Ctrl+C` arrête l'application.
+Ouvre <http://localhost:8000> et crée un compte avec « Créer un compte ». Pour un compte d'administration, décommente `ADMIN_EMAIL` et `ADMIN_PASSWORD` dans `config.php` avant de lancer, puis connecte-toi avec. `Ctrl+C` arrête l'application.
 
 La base est un fichier SQLite, `database/jukebox.sqlite`, créé à la première visite, avec ses [migrations](migrations.md). Pour repartir de zéro, supprime-le.
 
@@ -57,9 +57,11 @@ Si le port 8000 est pris : `make run PORT=8080`.
 - Le lien passe par [sslip.io](https://sslip.io), un DNS public qui traduit `192.168.1.2.sslip.io` en `192.168.1.2`, car YouTube refuse la lecture depuis une adresse IP. Les pages, elles, ne sortent pas du réseau.
 - Si le lien ne s'ouvre pas, ta box bloque peut-être ce type de nom : essaie `make run LAN_HOST=mon-pc.local`, avec le nom de ton ordinateur. Vérifie aussi son pare-feu.
 
+Ce lien est en HTTP : il montre le site, mais ne permet pas d'installer l'application. Pour l'essayer, voir [Installer l'application](application.md#essayer-en-local).
+
 ### Avec MariaDB (facultatif)
 
-1. Dans `.env`, mets `DB_DRIVER=mysql`, décommente les lignes `DB_*` et choisis un mot de passe.
+1. Dans `config.php`, mets `DB_DRIVER` à `mysql`, `DB_HOST` à `127.0.0.1` (avec `localhost`, PDO utilise un socket Unix) et `DB_PORT` à `3307`, puis choisis `DB_USER` et `DB_PASS`.
 2. Lance `make db-up`, `make migrate`, puis `make run`.
 
 `make db-down` arrête MariaDB et garde les données, `make db-shell` ouvre un client SQL.
@@ -94,7 +96,7 @@ Il n'y a pas de framework : chaque URL correspond à un fichier PHP à la racine
 | Fichier | Rôle |
 | --- | --- |
 | `bootstrap.php` | Chargé par chaque page : connexion à la base puis `app.php` |
-| `connect_inc.php` | Connexion PDO (SQLite ou MariaDB), à partir des variables d'environnement |
+| `connect_inc.php` | Connexion PDO (SQLite ou MariaDB), à partir de `config.php` |
 | `app.php` | Session, CSRF, droits d'accès, appels YouTube, fonctions communes |
 | `migrations.php` | Applique les migrations de `database/migrations/` |
 | `migrate.php` | Page qui liste et lance les migrations, avec les identifiants de `config.php` |
@@ -109,6 +111,7 @@ Il n'y a pas de framework : chaque URL correspond à un fichier PHP à la racine
 | `spotify.php`, `spotify_import.php` | Import Spotify : lecture et correspondance des titres, puis requêtes JSON par lots |
 | `bin/admin` | Administration en ligne de commande (`bin/admin.php`) : comptes, playlists, statistiques |
 | `assets/` | CSS et JavaScript, sans étape de compilation : `themes.css` pour les thèmes, `terminal.js` pour la console et les raccourcis |
+| `manifest.webmanifest`, `sw.js`, `offline.html`, `assets/pwa.js` | Application installable (PWA) : description, service worker, page hors connexion, bouton d'installation |
 | `database/migrations/` | Schéma de la base, étape par étape |
 | `tests/` | Tests unitaires, tests d'intégration et leurs outils |
 
@@ -134,8 +137,8 @@ $playlist = load_playlist_or_exit($hash, true); // refuse les non-propriétaires
 - **Page d'administration :** commence par `require_admin()`, et pour une action par `require_post()`, `require_admin()` puis `verify_csrf()`.
 - **HTML :** toute valeur affichée passe par `e()`.
 - **Nouvelle action :** ajoute-la à `writes()` dans `tests/Integration/AccessTest.php`. Les contrôles ci-dessus seront alors testés.
-- **Réglages :** lis-les avec `config_value()`, jamais avec `getenv()` : la production utilise `config.php`, sans variables d'environnement.
-- **Secrets :** uniquement dans `.env` en local et `config.php` en production, jamais dans le code ni dans `.env.example`. Un secret committé doit être révoqué : le supprimer dans un commit suivant ne suffit pas.
+- **Réglages :** lis-les avec `config_value()`, jamais avec `getenv()` : ils viennent de `config.php`, une variable d'environnement n'étant qu'une surcharge.
+- **Secrets :** uniquement dans `config.php`, jamais dans le code ni dans `config.example.php`. Un secret committé doit être révoqué : le supprimer dans un commit suivant ne suffit pas.
 - **Avant un commit :** `make test` doit passer.
 
 ## 7. En cas de problème
@@ -146,10 +149,10 @@ $playlist = load_playlist_or_exit($hash, true); // refuse les non-propriétaires
 | La compilation de PHP échoue | Une bibliothèque manque : son nom est dans le message d'erreur. Installe le paquet `-dev` correspondant |
 | `could not find driver` | PHP a été compilé sans `pdo_sqlite` : relance `make setup` et suis ses instructions |
 | « Le site est en cours de mise à jour » | Des migrations attendent sur MariaDB : `make migrate`. Voir [Migrations](migrations.md) |
-| `DB_USER doit être défini` | `DB_DRIVER=mysql` sans les autres lignes `DB_*` dans `.env` |
-| `Access denied` après un changement de `DB_*` dans `.env` | MariaDB n'applique ces valeurs qu'à la création de la base. Remets les anciennes |
+| `DB_USER doit être défini` | `DB_DRIVER` vaut `mysql` mais `DB_USER` est vide dans `config.php` |
+| `Access denied` après un changement de `DB_*` dans `config.php` | MariaDB n'applique ces valeurs qu'à la création de la base. Remets les anciennes |
 | « Cette vidéo n'est pas disponible » sur la plupart des titres | YouTube refuse la lecture depuis une adresse IP : ouvre <http://localhost:8000>, pas `http://127.0.0.1:8000` |
-| Port 3307 déjà utilisé | Change `DB_PORT` dans `.env` avant le premier `make db-up` |
+| Port 3307 déjà utilisé | Change `DB_PORT` dans `config.php` avant le premier `make db-up` |
 | Port 3308 déjà utilisé | `make test-mysql TEST_DB_PORT=3309` |
 | MariaDB ne répond pas | `docker logs jukebox-mariadb` |
 

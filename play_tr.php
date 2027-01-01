@@ -61,6 +61,11 @@ try {
             [$video['title'], (string) $id, $video['duration'], $playlist_id, $position++]
         );
     }
+    // Vidéo choisie à la main pour un titre Spotify introuvable : il n’est plus à chercher.
+    $spotify_track = positive_int(isset($_POST['spotify_track']) ? $_POST['spotify_track'] : '');
+    if ($spotify_track) {
+        db_query('DELETE FROM spotify_tracks WHERE id = ? AND fk_session = ?', [$spotify_track, $playlist_id]);
+    }
     $db->commit();
     $transaction = false;
     $added = count($videos);

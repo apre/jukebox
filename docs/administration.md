@@ -2,7 +2,7 @@
 
 ## Administrateur initial
 
-Définis `ADMIN_EMAIL`, `ADMIN_PASSWORD` (12 caractères au moins) et, si tu veux, `ADMIN_NAME` dans `config.php` ou `.env`. Tant que le site n’a aucun administrateur, le compte est créé à la première connexion ou inscription, ou tout de suite avec `bin/admin seed`.
+Définis `ADMIN_EMAIL`, `ADMIN_PASSWORD` (12 caractères au moins) et, si tu veux, `ADMIN_NAME` dans `config.php`. Tant que le site n’a aucun administrateur, le compte est créé à la première connexion ou inscription, ou tout de suite avec `bin/admin seed`.
 
 - Si l’adresse a déjà un compte, il n’est promu que si son mot de passe est `ADMIN_PASSWORD` : les adresses ne sont pas vérifiées, quelqu’un d’autre a pu s’inscrire avec. Sinon, `bin/admin user:promote <e-mail>`.
 - Une fois le compte créé, ces réglages ne servent plus qu’à ouvrir [`migrate.php`](migrations.md#les-lancer-depuis-le-navigateur). Change le mot de passe dans « Réglages » ; si tu n’utilises pas cette page, retire `ADMIN_PASSWORD` du fichier.
@@ -32,6 +32,6 @@ bin/admin backup                           # copie SQLite dans database/
 Il permet aussi de créer un compte, remplacer un mot de passe, transférer, masquer ou supprimer une playlist, lever un blocage de connexion et contrôler la cohérence de la base. Les commandes de lecture, sauf l’aide, acceptent `--json`.
 
 - Un compte désactivé est déconnecté immédiatement et ne peut plus se connecter. Ses données sont conservées et ses playlists publiques restent visibles.
-- Remplacer un mot de passe ne ferme pas les sessions déjà ouvertes.
+- Remplacer un mot de passe ne ferme pas les sessions déjà ouvertes, mais oublie les appareils « Rester connecté ».
 - Avec SQLite, lance l’outil avec l’utilisateur du serveur web (`sudo -u www-data bin/admin …`), pour que les fichiers créés lui restent accessibles.
 - Une sauvegarde contient les adresses e-mail et les mots de passe hachés : ne la laisse pas dans un dossier public.

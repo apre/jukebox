@@ -27,6 +27,14 @@
 
 La console est ouverte d’office dans les thèmes terminal. `help` liste ses commandes : `ls`, `cd trip-hop`, `play 3`, `yt morcheeba`, `mk Ma playlist`, `theme amber`… Tab complète, les flèches rappellent l’historique, Échap ferme. L’égaliseur du lecteur ASCII est décoratif : une page ne peut pas lire le son du lecteur YouTube.
 
+## Installer l’application
+
+Jukebox s’installe sur un téléphone ou un ordinateur, depuis le navigateur : voir [Installer l’application](application.md).
+
+## Rester connecté
+
+Coche « Rester connecté sur cet appareil » à la connexion, surtout dans l’application installée : sinon, il faut se reconnecter une fois la session terminée. L’appareil est reconnu pendant 90 jours, prolongés à chaque reconnexion automatique. « Déconnexion » l’oublie, et changer de mot de passe oublie tous les autres. Ne coche pas cette case sur un ordinateur partagé.
+
 ## Lecture en tâche de fond
 
 Une page web ne peut pas garantir la continuation du son lorsque le navigateur passe en tâche de fond ou est fermé. Le système mobile peut suspendre ou terminer l’onglet, et le lecteur YouTube intégré peut interrompre la lecture. Chrome et Firefox peuvent continuer l’audio dans certains cas, mais ce comportement ne peut pas être forcé par le site.

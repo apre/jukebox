@@ -50,6 +50,16 @@ render_header('Réglages', $user);
   </form>
 </section>
 
+<section class="panel install-panel" aria-labelledby="install-title">
+  <h2 id="install-title">Application</h2>
+  <p class="muted">Installe Jukebox sur ton téléphone ou ton ordinateur : il s’ouvre en plein écran, depuis sa propre icône.</p>
+  <button id="install-app" class="button" type="button" hidden>Installer Jukebox</button>
+  <ul>
+    <li><strong>Android :</strong> menu ⋮ de Chrome, puis « Installer l’application » ou « Ajouter à l’écran d’accueil ».</li>
+    <li><strong>iPhone, iPad :</strong> bouton Partager de Safari, puis « Sur l’écran d’accueil ».</li>
+  </ul>
+</section>
+
 <section class="panel" aria-labelledby="keys-title">
   <h2 id="keys-title">Clavier</h2>
   <dl class="key-list">

@@ -54,11 +54,12 @@ function create_user($email, $name, $password, $role = 'user')
     return (int) db()->lastInsertId();
 }
 
-/** Remplace le mot de passe et lève les blocages de connexion du compte. */
+/** Remplace le mot de passe, lève les blocages de connexion et oublie les appareils « Rester connecté ». */
 function set_user_password($user, $password)
 {
     check_password($password);
     db_query('UPDATE users SET password_hash = ? WHERE id = ?', [password_hash($password, PASSWORD_DEFAULT), $user['id']]);
+    db_query('DELETE FROM remember_tokens WHERE fk_user = ?', [$user['id']]);
     db_query('DELETE FROM login_attempts WHERE email_hash = ?', [hash('sha256', $user['email'])]);
 }
 
@@ -111,6 +112,7 @@ function set_user_disabled($user_id, $disabled)
         db_query('DELETE FROM disabled_users WHERE fk_user = ?', [$user_id]);
     } elseif (!is_user_disabled($user_id)) {
         db_query('INSERT INTO disabled_users (fk_user) VALUES (?)', [$user_id]);
+        db_query('DELETE FROM remember_tokens WHERE fk_user = ?', [$user_id]);
     }
 }
 
@@ -124,6 +126,7 @@ function delete_user($user)
         db_query('DELETE FROM sessions WHERE fk_user = ?', [$user['id']]);
         db_query('DELETE FROM disabled_users WHERE fk_user = ?', [$user['id']]);
         db_query('DELETE FROM user_settings WHERE fk_user = ?', [$user['id']]);
+        db_query('DELETE FROM remember_tokens WHERE fk_user = ?', [$user['id']]);
         db_query('DELETE FROM login_attempts WHERE email_hash = ?', [hash('sha256', $user['email'])]);
         db_query('DELETE FROM users WHERE id = ?', [$user['id']]);
         db()->commit();

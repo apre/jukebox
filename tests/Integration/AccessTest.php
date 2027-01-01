@@ -131,7 +131,7 @@ final class AccessTest extends IntegrationTestCase
 
     public static function internalFiles(): array
     {
-        $paths = ['.env.example', '/.env.example', '%2eenv.example', '.git/HEAD', 'database/migrations/0001_initial.sqlite.sql', 'database/jukebox.sqlite', 'docs/onboarding.md', 'tests/bootstrap.php', 'vendor/autoload.php', 'bin/setup', 'composer.json', 'composer.lock', 'phpunit.xml', 'Makefile', 'justfile', 'jukebox.sqlite', 'jukebox.sqlite-wal', 'tmp/fichier', 'README.md'];
+        $paths = ['.tool-versions', '/.tool-versions', '%2etool-versions', '.git/HEAD', 'database/migrations/0001_initial.sqlite.sql', 'database/jukebox.sqlite', 'docs/onboarding.md', 'tests/bootstrap.php', 'vendor/autoload.php', 'bin/setup', 'composer.json', 'composer.lock', 'phpunit.xml', 'Makefile', 'justfile', 'jukebox.sqlite', 'jukebox.sqlite-wal', 'tmp/fichier', 'README.md'];
         return array_combine($paths, array_map(fn ($path) => [$path], $paths));
     }
 

@@ -518,20 +518,83 @@ input[readonly] {
   max-width: 46rem;
 }
 
-.spotify-import-missing {
-  margin-bottom: 1rem;
+#spotify-import-status[data-state="saving"],
+#spotify-missing-status[data-state="saving"] {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.spotify-progress {
+  margin-block: 0.5rem 1rem;
   font-size: 0.9rem;
   overflow-wrap: anywhere;
 }
 
-.spotify-import-missing p {
-  margin: 0;
+.spotify-progress progress {
+  width: 100%;
+  height: 0.75rem;
+  accent-color: var(--primary);
 }
 
-.spotify-import-missing ul {
-  max-height: 12rem;
-  margin: 0.25rem 0 0;
+.spotify-progress p {
+  margin: 0.25rem 0;
+}
+
+.spotify-progress ul {
+  max-height: 16rem;
+  margin: 0.5rem 0 0;
+  padding: 0;
   overflow-y: auto;
+  list-style: none;
+}
+
+.spotify-progress li {
+  display: grid;
+  padding-block: 0.35rem;
+  border-top: 1px solid var(--border);
+}
+
+.spotify-progress li span {
+  color: var(--muted);
+}
+
+.spotify-progress li[data-status="added"] strong {
+  color: var(--success);
+}
+
+.spotify-progress li[data-status="missing"] strong {
+  color: var(--danger);
+}
+
+.spotify-missing {
+  margin-top: 1.5rem;
+}
+
+.spotify-missing-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.spotify-missing > ul {
+  margin: 1rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.spotify-missing > ul > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding-block: 0.5rem;
+  border-top: 1px solid var(--border);
+}
+
+.spotify-missing > ul > li > span {
+  flex: 1 1 14rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .youtube-search-form {
@@ -1225,6 +1288,10 @@ input[readonly] {
   margin-top: 1.5rem;
 }
 
+.stack-form .checkbox-label {
+  display: inline-flex;
+}
+
 .auth-switch {
   margin: 1.25rem 0 0;
   color: var(--muted);
@@ -1256,7 +1323,7 @@ input[readonly] {
 
 .sr-only {
   position: absolute;
-  width: 1px;
+  width: 1px !important; /* prime sur .stack-form input */
   height: 1px;
   padding: 0;
   overflow: hidden;
@@ -1427,6 +1494,13 @@ input[readonly] {
 
   .track-search-controls .button {
     padding-inline: 0.65rem;
+  }
+}
+
+/* Déjà dans l’application installée. */
+@media (display-mode: standalone) {
+  .install-panel {
+    display: none;
   }
 }
 

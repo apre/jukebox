@@ -27,8 +27,13 @@ try {
         if ($field('password') !== $field('password_confirmation')) {
             throw new AccountError('Les mots de passe ne correspondent pas.');
         }
+        $remembered = remembered_user_id() === (int) $user['id'];
         set_user_password($user, $field('password'));
         session_regenerate_id(true);
+        if ($remembered) {
+            // Les autres appareils sont oubliés, pas celui-ci.
+            remember_device((int) $user['id']);
+        }
         $message = 'Mot de passe changé.';
     } else {
         // Seuls les réglages envoyés changent.

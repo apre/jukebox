@@ -5,7 +5,7 @@
 default:
     @just --list
 
-# Installe les outils (asdf) et crée .env
+# Installe les outils (asdf) et crée config.php
 setup *args:
     @make --no-print-directory setup {{args}}
 

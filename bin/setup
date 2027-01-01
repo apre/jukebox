@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Installe les outils épinglés dans .tool-versions et prépare .env.
+# Installe les outils épinglés dans .tool-versions et prépare config.php.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 plugins="$(asdf plugin list 2>/dev/null || true)"
-for plugin in php dotenvx nodejs; do
+for plugin in php nodejs; do
   grep -qx "$plugin" <<< "$plugins" || asdf plugin add "$plugin"
 done
 
@@ -27,10 +27,14 @@ if ! php -r 'exit(extension_loaded("pdo_sqlite") ? 0 : 1);'; then
 fi
 composer install --no-interaction
 
-if [ -e .env ]; then
-  echo ".env existe déjà, conservé."
+if [ -e config.php ]; then
+  echo "config.php existe déjà, conservé."
 else
   umask 077
-  cp .env.example .env
-  echo ".env créé. Renseigne YOUTUBE_API_KEY."
+  # L'exemple vise la production (MariaDB) ; en local, SQLite ne demande rien.
+  sed "s/'DB_DRIVER' => 'mysql', .*/'DB_DRIVER' => 'sqlite', \/\/ ou 'mysql'/" config.example.php > config.php
+  echo "config.php créé. Renseigne YOUTUBE_API_KEY."
+  if [ -e .env ]; then
+    echo "Attention : .env n'est plus lu. Recopie ses valeurs dans config.php, puis supprime-le."
+  fi
 fi

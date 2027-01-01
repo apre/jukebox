@@ -112,4 +112,12 @@ final class SpotifyTest extends TestCase
 
         self::assertSame('bbbbbbbbbbb', spotify_resolve_tracks([$track], $searcher, $fetcher)[0]['id']);
     }
+
+    #[TestDox('Ne déclare pas introuvables les titres d’une réponse YouTube Music illisible')]
+    public function testUnreadableAnswer(): void
+    {
+        $track = ['title' => 'Blindfold', 'artists' => ['Morcheeba'], 'duration' => 279];
+        $this->expectExceptionMessage('illisible');
+        spotify_resolve_tracks([$track, $track], fn ($query, $type) => []);
+    }
 }
