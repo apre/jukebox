@@ -1,0 +1,63 @@
+# Déploiement par SFTP
+
+`bin/deploy.sh` envoie le dernier commit sur le serveur. Il suffit d’un accès SFTP : rien à installer côté serveur. Sur ta machine, il faut Git et `sftp` (OpenSSH), plus PHP pour `--json`.
+
+Pour un premier déploiement, lis d’abord [Installation en production](installation.md).
+
+## Commandes
+
+```bash
+bin/deploy.sh --list                                      # fichiers à déployer, sans connexion
+bin/deploy.sh --dry moi@exemple.com /var/www/jukebox      # vérifie l’accès, sans rien écrire
+bin/deploy.sh moi@exemple.com /var/www/jukebox            # déploie
+```
+
+- **Serveur** : `user@hote`, un alias de `~/.ssh/config`, ou `sftp://user@hote:2222` pour un autre port.
+- **Répertoire** : la racine du site. Il doit déjà exister.
+- **`--json`** : sortie JSON, avec `--list` ou `--dry`.
+
+`--dry` vérifie la connexion et le répertoire, mais pas les droits d’écriture.
+
+## Configurer l’accès
+
+Utilise de préférence une clé SSH : il n’y a alors aucun mot de passe à saisir ni à stocker. Décris le serveur dans `~/.ssh/config` :
+
+```
+Host jukebox
+    HostName exemple.com
+    User moi
+    Port 22
+    IdentityFile ~/.ssh/id_ed25519
+```
+
+Puis : `bin/deploy.sh jukebox /var/www/jukebox`. Sans clé, `sftp` demande le mot de passe.
+
+## Déployer une mise à jour
+
+1. Place-toi sur la branche à déployer, à jour : `git switch main && git pull`.
+2. Lance `make test`.
+3. Sauvegarde la base du serveur.
+4. Contrôle avec `--dry`, puis déploie.
+5. Avec MariaDB, ouvre `migrate.php` s’il y a de nouvelles migrations : d’ici là, le site répond 503, sauf avec `DB_AUTO_MIGRATE=1`. Avec SQLite, elles s’appliquent à la première visite. Voir [Migrations](migrations.md).
+
+Au premier déploiement, crée aussi `config.php` sur le serveur, d’après `config.example.php` (voir [Configuration](configuration.md)).
+
+## Ce qui est envoyé
+
+Seuls les fichiers du dernier commit partent, sans les tests, la documentation ni les outils de développement. Les modifications non commitées sont ignorées, avec un avertissement.
+
+`config.php` et la base du serveur ne sont jamais touchés.
+
+La sélection se fait par exclusion : tout nouveau fichier commité part. S’il ne sert qu’au développement, ajoute-le aux exclusions de `git archive` dans `bin/deploy.sh`.
+
+Un fichier supprimé du dépôt reste sur le serveur : supprime-le à la main.
+
+## En cas d’échec
+
+Les fichiers sont d’abord envoyés dans un dossier temporaire `.deploy-…`, puis mis en place un par un par renommage.
+
+- **Pendant l’envoi** : le site reste intact. Supprime le dossier `.deploy-…` s’il est resté sur le serveur, puis relance.
+- **Pendant la mise en place** : une partie des fichiers peut déjà être à jour. Corrige la cause, puis relance aussitôt.
+- **Erreur sur `rename`** : le serveur refuse de remplacer un fichier par renommage. OpenSSH l’accepte, mais pas tous les hébergeurs ; le script ne peut alors pas mettre à jour un site existant.
+
+Pour revenir en arrière, place-toi sur l’ancien commit (`git switch --detach <commit>`) et redéploie. Les migrations déjà appliquées ne sont pas annulées.

@@ -21,7 +21,7 @@ Pour installer le projet sur ta machine, suis plutôt le [guide de démarrage](o
 ## Mettre à jour un site existant
 
 1. Sauvegarde la base.
-2. Déploie le code.
+2. Déploie le code, par exemple [par SFTP](deploiement.md).
 3. Avec MariaDB, ouvre `migrate.php`, ou lance `bin/admin migrate`. Avec SQLite, il n’y a rien à faire. Voir [Migrations](migrations.md).
 
 ## Derrière un proxy inverse
