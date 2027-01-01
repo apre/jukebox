@@ -66,6 +66,7 @@ Une variable d’environnement du même nom, si le serveur en définit, passe av
 | `DB_PASS` | Mot de passe MariaDB |
 | `DB_AUTO_MIGRATE` | `1` applique les migrations à la première visite, `0` non. Par défaut `1` avec SQLite, `0` avec MariaDB |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_NAME` | Administrateur à créer (voir [Administrateur initial](#administrateur-initial)) |
+| `MAIL_FROM` | Expéditeur des e-mails. Vide, l’envoi est désactivé |
 | `YOUTUBE_API_KEY` | Clé YouTube Data API v3, obligatoire pour ajouter des vidéos |
 
 Ne committe pas ces valeurs. Restreins la clé API à YouTube Data API v3 dans la console Google Cloud et, si possible, aux adresses IP du serveur. Une restriction par référent HTTP ne convient pas aux appels API effectués côté serveur.
@@ -182,6 +183,8 @@ Définis `ADMIN_EMAIL`, `ADMIN_PASSWORD` (12 caractères au moins) et, si tu veu
 ### Console web
 
 `admin.php`, lien « Admin » de l’en-tête, est réservée aux administrateurs. Elle permet de créer un compte, le désactiver, remplacer son mot de passe, changer son rôle, le supprimer, et de fermer les inscriptions : les comptes sont alors créés uniquement par l’administration. Personne ne peut y modifier son propre compte, il reste donc toujours un administrateur.
+
+Deux façons de réinitialiser un mot de passe : l’afficher une seule fois à l’écran, ou l’envoyer à l’utilisateur par e-mail. L’envoi demande `MAIL_FROM` et un serveur où la fonction `mail()` de PHP fonctionne. Si l’envoi est refusé, le nouveau mot de passe est affiché à l’administration. Un envoi accepté peut encore finir dans les indésirables : utilise une adresse du domaine du site, avec SPF et DKIM. Le mot de passe circule en clair dans l’e-mail : l’utilisateur est invité à le changer.
 
 ### Ligne de commande
 

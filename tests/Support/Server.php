@@ -11,6 +11,7 @@ final class Server
 
     public readonly string $url;
     private readonly string $logFile;
+    private readonly string $mailFile;
     /** @var resource */
     private $process;
 
@@ -64,6 +65,7 @@ final class Server
 
         $this->url = 'http://' . $address;
         $this->logFile = tempnam(sys_get_temp_dir(), 'jukebox-test-');
+        $this->mailFile = $this->logFile . '.mail';
         $process = proc_open(
             [
                 PHP_BINARY,
@@ -71,6 +73,7 @@ final class Server
                 '-d', 'error_reporting=-1',
                 // Sinon configure() ne prend effet qu’après opcache.revalidate_freq (2 s).
                 '-d', 'opcache.enable=0',
+                '-d', 'sendmail_path="/bin/sh ' . __DIR__ . '/sendmail.sh"',
                 '-d', 'log_errors=1',
                 '-d', 'error_log=',
                 '-S', $address, '-t', $root, $root . '/bin/router.php',
@@ -78,7 +81,7 @@ final class Server
             [['file', '/dev/null', 'r'], ['file', $this->logFile, 'a'], ['file', $this->logFile, 'a']],
             $pipes,
             $root,
-            self::environment()
+            self::environment() + ['JUKEBOX_TEST_MAIL' => $this->mailFile]
         );
         if ($process === false) {
             throw new RuntimeException('Le serveur de test ne démarre pas.');
@@ -108,6 +111,22 @@ final class Server
         return (int) filesize($this->logFile);
     }
 
+    /** Oublie les e-mails reçus ; $broken simule une panne du serveur d’envoi. */
+    public function resetMail(bool $broken = false): void
+    {
+        @unlink($this->mailFile);
+        @unlink($this->mailFile . '.panne');
+        if ($broken) {
+            touch($this->mailFile . '.panne');
+        }
+    }
+
+    /** E-mails bruts envoyés depuis resetMail(). */
+    public function mail(): string
+    {
+        return is_file($this->mailFile) ? (string) file_get_contents($this->mailFile) : '';
+    }
+
     public function stop(): void
     {
         if (is_resource($this->process)) {
@@ -115,5 +134,6 @@ final class Server
             proc_close($this->process);
         }
         @unlink($this->logFile);
+        $this->resetMail();
     }
 }

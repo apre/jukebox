@@ -25,5 +25,9 @@ return [
     // 'ADMIN_PASSWORD' => '',
     // 'ADMIN_NAME' => 'Admin',
 
+    // Expéditeur des e-mails (nouveaux mots de passe), de préférence une adresse du
+    // domaine du site. Utilise la fonction mail() de PHP. Vide : envoi désactivé.
+    // 'MAIL_FROM' => 'jukebox@example.com',
+
     'YOUTUBE_API_KEY' => '',
 ];

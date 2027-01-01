@@ -43,6 +43,20 @@ try {
             set_user_password($user, $password);
             $message = 'Nouveau mot de passe de ' . $user['email'] . ', affiché une seule fois : ' . $password;
             break;
+        case 'password_email':
+            if (mail_sender() === '') {
+                throw new AccountError('L’envoi d’e-mails n’est pas configuré : définis MAIL_FROM. Le mot de passe n’a pas changé.');
+            }
+            $password = generate_password();
+            set_user_password($user, $password);
+            $https = !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off';
+            $folder = rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'])), '/');
+            if (!send_password_email($user, $password, ($https ? 'https' : 'http') . '://' . $_SERVER['HTTP_HOST'] . $folder . '/login.php')) {
+                // L’ancien mot de passe ne marche plus : l’administration doit pouvoir transmettre le nouveau.
+                throw new AccountError('L’e-mail à ' . $user['email'] . ' n’est pas parti. Transmets-lui son nouveau mot de passe, affiché une seule fois : ' . $password);
+            }
+            $message = 'Nouveau mot de passe envoyé à ' . $user['email'] . '.';
+            break;
         case 'disable':
             set_user_disabled($user['id'], true);
             $message = $user['email'] . ' est désactivé et déconnecté.';

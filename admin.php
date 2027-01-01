@@ -31,6 +31,7 @@ $counts = db_query(
 )->fetch();
 $migrations = applied_migrations(db());
 $open = is_registration_open();
+$can_mail = mail_sender() !== '';
 
 $view = function ($changes = []) use ($search, $filter, $page) {
     $query = array_filter(array_merge(['q' => $search, 'filter' => $filter === 'all' ? '' : $filter, 'page' => $page > 1 ? $page : ''], $changes), 'strlen');
@@ -90,6 +91,8 @@ render_header('Administration', $admin);
       <input type="hidden" name="open" value="<?= $open ? '0' : '1' ?>">
       <button class="button button-secondary button-small" type="submit"><?= $open ? 'Fermer les inscriptions' : 'Ouvrir les inscriptions' ?></button>
     </form>
+    <h3 class="panel-subtitle">E-mails</h3>
+    <p><?php if ($can_mail): ?>Envoyés depuis <strong><?= e(mail_sender()) ?></strong><?php else: ?>Désactivés : définis <code>MAIL_FROM</code> dans <code>config.php</code> pour envoyer les nouveaux mots de passe.<?php endif; ?></p>
     <h3 class="panel-subtitle">Base de données</h3>
     <ul class="migration-list">
       <?php foreach ($migrations as $name => $date): ?>
@@ -135,8 +138,14 @@ render_header('Administration', $admin);
             <div class="user-actions-body">
               <form method="post" action="tr_admin.php" data-confirm="Remplacer le mot de passe de <?= e($item['email']) ?> ?">
                 <?= $fields('password', $item['id']) ?>
-                <button class="button button-secondary button-small" type="submit">Nouveau mot de passe</button>
+                <button class="button button-secondary button-small" type="submit">Afficher un nouveau mot de passe</button>
               </form>
+              <?php if ($can_mail): ?>
+                <form method="post" action="tr_admin.php" data-confirm="Remplacer le mot de passe de <?= e($item['email']) ?> et lui envoyer le nouveau par e-mail ?">
+                  <?= $fields('password_email', $item['id']) ?>
+                  <button class="button button-secondary button-small" type="submit">Envoyer un nouveau mot de passe</button>
+                </form>
+              <?php endif; ?>
               <form method="post" action="tr_admin.php">
                 <?= $fields($item['disabled_at'] === null ? 'disable' : 'enable', $item['id']) ?>
                 <button class="button button-secondary button-small" type="submit"><?= $item['disabled_at'] === null ? 'Désactiver' : 'Réactiver' ?></button>

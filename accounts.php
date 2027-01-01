@@ -62,6 +62,41 @@ function set_user_password($user, $password)
     db_query('DELETE FROM login_attempts WHERE email_hash = ?', [hash('sha256', $user['email'])]);
 }
 
+/** Adresse d’expédition des e-mails, ou '' si l’envoi n’est pas configuré. */
+function mail_sender()
+{
+    $from = trim(config_value('MAIL_FROM'));
+    return filter_var($from, FILTER_VALIDATE_EMAIL) ? $from : '';
+}
+
+/**
+ * Envoie son nouveau mot de passe à l’utilisateur. false : le serveur d’envoi l’a refusé ;
+ * true : il l’a accepté, ce qui ne garantit pas la réception.
+ */
+function send_password_email($user, $password, $login_url)
+{
+    $from = mail_sender();
+    if ($from === '') {
+        return false;
+    }
+    $body = "Bonjour,\n\nL’administration de Jukebox a réinitialisé ton mot de passe.\n\n"
+        . 'Adresse e-mail : ' . $user['email'] . "\n"
+        . 'Nouveau mot de passe : ' . $password . "\n\n"
+        . 'Connexion : ' . $login_url . "\n\n"
+        . "Change-le dès ta première connexion, dans « Réglages ».\n";
+    return @mail(
+        $user['email'],
+        '=?UTF-8?B?' . base64_encode('Jukebox : ton nouveau mot de passe') . '?=',
+        chunk_split(base64_encode($body)),
+        [
+            'From' => 'Jukebox <' . $from . '>',
+            'MIME-Version' => '1.0',
+            'Content-Type' => 'text/plain; charset=UTF-8',
+            'Content-Transfer-Encoding' => 'base64',
+        ]
+    );
+}
+
 function set_user_role($user_id, $role)
 {
     if (!in_array($role, ROLES, true)) {

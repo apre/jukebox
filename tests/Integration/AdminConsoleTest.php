@@ -3,6 +3,7 @@
 namespace Jukebox\Tests\Integration;
 
 use Jukebox\Tests\Support\Browser;
+use Jukebox\Tests\Support\Server;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestDox;
 
@@ -117,6 +118,50 @@ final class AdminConsoleTest extends IntegrationTestCase
         self::assertSame('index.php', $response->location);
     }
 
+    #[TestDox('Envoie un nouveau mot de passe utilisable, sans le montrer à l’administration')]
+    public function testEmailPassword(): void
+    {
+        $alice = $this->createUser('alice');
+        Server::configure(['MAIL_FROM' => 'jukebox@example.com']);
+        Server::instance()->resetMail();
+        $body = $this->act('password_email', $alice);
+        self::assertStringContainsString('envoyé à alice@example.com', $body);
+        self::assertStringNotContainsString('une seule fois :', $body);
+
+        [$headers, $content] = preg_split('/\R\R/', Server::instance()->mail(), 2);
+        self::assertMatchesRegularExpression('/^To: alice@example\.com\r?$/m', $headers);
+        self::assertMatchesRegularExpression('/^From: Jukebox <jukebox@example\.com>\r?$/m', $headers);
+        $text = (string) base64_decode($content);
+        self::assertStringContainsString(Server::instance()->url . '/login.php', $text);
+        self::assertSame(1, preg_match('/mot de passe : ([\w-]{20})$/m', $text, $matches));
+        self::assertStringNotContainsString($matches[1], $body);
+
+        $response = $this->visitor()->post('login.php', ['email' => 'alice@example.com', 'password' => $matches[1]]);
+        self::assertSame('index.php', $response->location);
+        self::assertSame(200, $this->visitor()->post('login.php', ['email' => 'alice@example.com', 'password' => self::PASSWORD])->status);
+    }
+
+    #[TestDox('Si l’e-mail ne part pas, montre le nouveau mot de passe à l’administration')]
+    public function testEmailFailure(): void
+    {
+        $alice = $this->createUser('alice');
+        Server::configure(['MAIL_FROM' => 'jukebox@example.com']);
+        Server::instance()->resetMail(true);
+        $body = $this->act('password_email', $alice);
+        self::assertStringContainsString('n’est pas parti', $body);
+        $response = $this->visitor()->post('login.php', ['email' => 'alice@example.com', 'password' => self::generatedPassword($body)]);
+        self::assertSame('index.php', $response->location);
+    }
+
+    #[TestDox('Sans MAIL_FROM, l’envoi est refusé et le mot de passe ne change pas')]
+    public function testEmailDisabled(): void
+    {
+        $alice = $this->createUser('alice');
+        self::assertStringNotContainsString('password_email', $this->admin->get('admin.php')->body);
+        self::assertStringContainsString('n’a pas changé', $this->act('password_email', $alice));
+        $this->login('alice');
+    }
+
     #[TestDox('Ne supprime un compte que si son adresse est retapée')]
     public function testDelete(): void
     {
@@ -133,7 +178,7 @@ final class AdminConsoleTest extends IntegrationTestCase
     #[TestDox('On ne peut ni se supprimer, ni se désactiver, ni se rétrograder')]
     public function testCannotActOnSelf(): void
     {
-        foreach (['delete', 'disable', 'demote', 'password'] as $action) {
+        foreach (['delete', 'disable', 'demote', 'password', 'password_email'] as $action) {
             self::assertStringContainsString('ton propre compte', $this->act($action, $this->adminId, ['confirm_email' => 'chef@example.com']));
         }
         self::assertSame('admin', self::role($this->adminId));
