@@ -7,6 +7,7 @@
  *   Pas encore autorisé, il reçoit aussi password_key : voir l’action « password ».
  * Action « authorize », avec id et wrapped_key : dépose cette clé, que le navigateur tient de « jb pair ».
  * Action « password », avec password et password_key : garde la clé du compte chiffrée avec ce mot de passe.
+ * Action « files » : ids de tous les fichiers du compte, pour oublier les autres du cache du navigateur.
  * Comme audio.php, répond 404 à tous ceux que la fonction ne concerne pas.
  */
 
@@ -31,6 +32,9 @@ $input = json_decode(file_get_contents('php://input'), true);
 $field = function ($name) use ($input) {
     return is_array($input) && isset($input[$name]) && is_string($input[$name]) ? $input[$name] : '';
 };
+if ($field('action') === 'files') {
+    json_response(200, ['files' => array_values(audio_ready_files($user))]);
+}
 if ($field('action') === 'authorize') {
     if (!is_wrapped_audio_key($field('wrapped_key'))) {
         json_response(400, ['error' => 'Clé invalide.']);

@@ -132,7 +132,9 @@ Le schéma montre `jb devices`. **`jb pair` est plus simple** : il affiche un QR
 - Un titre qui a un fichier est lu depuis ce fichier, sans ouvrir YouTube. La case « Lire mes fichiers audio plutôt que YouTube » des réglages, cochée par défaut, permet de revenir à YouTube.
 - **YouTube prend le relais** tant que le navigateur n’est pas autorisé, ou si un fichier ne peut pas être lu. Un message dit pourquoi.
 - Le navigateur s’enregistre en ouvrant une playlist qui a au moins un fichier. Jamais autorisé, il est oublié après 30 jours.
-- Il garde sa clé privée, non extractible, dans IndexedDB, à part pour chaque compte. La clé du compte et les fichiers ne sont pas gardés : après une déconnexion, plus rien n’est lisible. Le service worker ne les met pas en cache.
+- Il garde sa clé privée, non extractible, dans IndexedDB, à part pour chaque compte. La clé du compte n’est pas gardée : après une déconnexion, plus rien n’est lisible.
+- **Les fichiers déjà lus sont gardés, chiffrés, dans la Cache API** (`audio-1|…`, un cache par compte) : ils ne sont pas téléchargés de nouveau. Une ligne sous le lecteur donne leur nombre et leur place, avec un bouton « Vider » ; un point marque les titres gardés. Les fichiers supprimés ou remplacés sur le site en sont retirés à l’ouverture d’une playlist. Si la place manque, les plus anciens partent d’abord. Le navigateur peut aussi les effacer de lui-même.
+- Ce cache n’est pas encore une lecture hors connexion : la page et la clé viennent toujours du site.
 - Après `jb reset`, chaque navigateur est à autoriser de nouveau, avec le même id.
 - **HTTPS obligatoire**, sauf sur `localhost` : sans lui, le navigateur n’a pas WebCrypto. L’adresse `http://…` donnée par `make run` au téléphone lit donc toujours YouTube.
 - `audio.php` répond le même 404 pour un fichier absent, celui d’un autre compte, un visiteur ou une fonction fermée.

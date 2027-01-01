@@ -241,6 +241,7 @@
   function showStorageState(ready) {
     if (ready) {
       setStorageNotice('');
+      showCacheState();
     } else {
       const command = function (text) {
         const code = document.createElement('code');
@@ -255,6 +256,50 @@
       ]);
     }
     return ready;
+  }
+
+  /** État du cache : une ligne sous le lecteur, et un point sur la note des titres gardés. */
+  async function showCacheState() {
+    const state = await storage.session.cacheState();
+    let line = document.getElementById('storage-cache');
+    if (!line) {
+      line = document.createElement('p');
+      line.id = 'storage-cache';
+      line.className = 'storage-cache muted';
+      const clear = document.createElement('button');
+      clear.type = 'button';
+      clear.className = 'button button-quiet button-small';
+      clear.textContent = 'Vider';
+      clear.addEventListener('click', function () {
+        clear.disabled = true;
+        storage.session.clearCache().catch(function () {}).then(showCacheState).then(function () { clear.disabled = false; });
+      });
+      line.append(document.createElement('span'), clear);
+      document.getElementById('now-playing').after(line);
+    }
+    const files = new Set();
+    const kept = new Set();
+    tracks.forEach(function (track) {
+      const isKept = Boolean(track.audio && state && state.has(track.audio));
+      if (track.audio) {
+        files.add(track.audio);
+      }
+      if (isKept) {
+        kept.add(track.audio);
+      }
+      const mark = document.querySelector('.track-item[data-id="' + track.id + '"] .track-audio');
+      if (mark && track.audio) {
+        const label = isKept ? 'Fichier audio gardé dans ce navigateur' : 'Fichier audio présent';
+        mark.classList.toggle('is-kept', isKept);
+        mark.querySelector('svg').setAttribute('aria-label', label);
+        mark.querySelector('title').textContent = label;
+      }
+    });
+    const megabytes = function (size) { return (size / 1024 / 1024).toFixed(1).replace('.', ',') + ' Mo'; };
+    line.firstChild.textContent = state
+      ? 'Gardés dans ce navigateur : ' + kept.size + ' fichier' + (kept.size > 1 ? 's' : '') + ' sur ' + files.size + ' de cette playlist · ' + megabytes(state.size) + ' pour tout ton compte'
+      : 'Ce navigateur ne garde pas les fichiers : ils sont téléchargés à chaque lecture.';
+    line.lastChild.hidden = !state || state.size === 0;
   }
 
   /** Vérifie si ce navigateur vient d’être autorisé. */
@@ -279,7 +324,7 @@
         throw new Error('il faut ouvrir le site en HTTPS');
       }
       const module = await import(new URL(config.storage.module, document.baseURI).href);
-      storage.session = module.openStorage({ account: config.storage.account, playlist: config.playlistHash, csrf: config.csrf });
+      storage.session = module.openStorage({ account: config.storage.account, playlist: config.playlistHash, csrf: config.csrf, onCache: showCacheState });
       return showStorageState(await storage.session.refresh());
     } catch (error) {
       setStorageNotice('Tes fichiers audio ne peuvent pas être lus ici (' + error.message + ') : YouTube les remplace.');

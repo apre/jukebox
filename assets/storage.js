@@ -2,8 +2,10 @@
 // Chargé par app.js, seulement quand la playlist a des fichiers à lire.
 //
 // Ce qui est gardé dans IndexedDB : une paire de clés par compte, dont la clé privée n’est pas
-// extractible. Ni la clé du compte ni les fichiers : ils sont redemandés au site, donc
-// inaccessibles après une déconnexion.
+// extractible. Pas la clé du compte : elle est redemandée au site, et rien n’est donc lisible
+// après une déconnexion.
+//
+// Les fichiers déjà lus restent dans la Cache API, tels que le site les envoie : chiffrés.
 //
 // Si l’utilisateur l’a choisi, le site garde aussi la clé du compte chiffrée avec son mot de passe.
 // À la connexion, password.js en tire une clé non extractible, gardée ici jusqu’à son premier emploi.
@@ -103,11 +105,14 @@ async function readPairingCode(text, account) {
   return key;
 }
 
-/** options : account (numéro du compte), csrf, email (pour pair() avec un mot de passe), et playlist (code de la playlist ouverte), facultatif. */
+/** options : account (numéro du compte), csrf, onCache (appelée quand le cache change), email (pour pair() avec un mot de passe), et playlist (code de la playlist ouverte), facultatif. */
 export function openStorage(options) {
   // Un même domaine peut porter plusieurs Jukebox, chacun dans son dossier.
   const site = new URL('.', document.baseURI).pathname;
   const slot = site + '|' + options.account;
+  // Pas de préfixe « jukebox- » : sw.js supprime les anciens caches qui le portent.
+  const cacheName = 'audio-1|' + slot;
+  let isPruned = false;
   let accountKey = null;
   let deviceId = null;
   let publicKey = '';
@@ -190,6 +195,77 @@ export function openStorage(options) {
       : null;
   }
 
+  // --- Cache des fichiers chiffrés. L’id change à chaque envoi : un fichier gardé n’est jamais périmé. ---
+
+  function fileUrl(id) {
+    return new URL('audio.php?id=' + encodeURIComponent(id), document.baseURI).href;
+  }
+
+  async function readCache(id) {
+    try {
+      const response = await (await caches.open(cacheName)).match(fileUrl(id));
+      return response ? new Uint8Array(await response.arrayBuffer()) : null;
+    } catch (error) {
+      return null; // cache refusé par le navigateur : on télécharge
+    }
+  }
+
+  async function writeCache(id, file) {
+    try {
+      const cache = await caches.open(cacheName);
+      const save = function () {
+        return cache.put(fileUrl(id), new Response(file, { headers: { 'Content-Type': 'application/octet-stream', 'Content-Length': String(file.length) } }));
+      };
+      try {
+        await save();
+      } catch (error) {
+        // Plus de place : les plus anciens, rangés en premier, laissent la leur.
+        let freed = 0;
+        for (const request of await cache.keys()) {
+          if (freed >= file.length * 2) {
+            break;
+          }
+          const old = await cache.match(request);
+          freed += Number(old.headers.get('Content-Length'));
+          await cache.delete(request);
+        }
+        await save();
+      }
+    } catch (error) {
+      return; // le fichier est lu quand même, et sera téléchargé de nouveau
+    }
+    if (options.onCache) {
+      options.onCache();
+    }
+  }
+
+  async function dropCache(id) {
+    await caches.open(cacheName).then(function (cache) { return cache.delete(fileUrl(id)); }).catch(function () {});
+  }
+
+  /** Retire les fichiers supprimés ou remplacés sur le site. Une fois par page. */
+  async function pruneCache(cache) {
+    const answer = await ask({ action: 'files' });
+    const known = new Set(answer.files.map(fileUrl));
+    for (const request of await cache.keys()) {
+      if (!known.has(request.url)) {
+        await cache.delete(request);
+      }
+    }
+  }
+
+  async function download(id, signal) {
+    const response = await fetch(fileUrl(id), { credentials: 'same-origin', cache: 'no-store', signal: signal });
+    if (!response.ok) {
+      throw new Error(response.status === 404 ? 'fichier supprimé ou remplacé, recharge la page' : 'le site répond ' + response.status);
+    }
+    return new Uint8Array(await response.arrayBuffer());
+  }
+
+  function toBlob(audio) {
+    return new Blob([audio], { type: audioType(audio) });
+  }
+
   function refresh() {
     if (!refreshing) {
       // Deux onglets ouverts ensemble ne s’enregistrent pas chacun de leur côté.
@@ -217,18 +293,48 @@ export function openStorage(options) {
     deviceId: function () { return deviceId; },
     /** Renvoie l’audio en clair, dans un Blob. */
     load: async function (id, code, signal) {
-      const response = await fetch('audio.php?id=' + encodeURIComponent(id), { credentials: 'same-origin', cache: 'no-store', signal: signal });
-      if (!response.ok) {
-        throw new Error(response.status === 404 ? 'fichier supprimé ou remplacé, recharge la page' : 'le site répond ' + response.status);
+      const kept = await readCache(id);
+      if (kept) {
+        try {
+          return toBlob(await decryptTrack(accountKey, id, code, kept));
+        } catch (error) {
+          await dropCache(id); // abîmé : repris sur le site
+        }
       }
-      const file = new Uint8Array(await response.arrayBuffer());
+      const file = await download(id, signal);
       let audio;
       try {
         audio = await decryptTrack(accountKey, id, code, file);
       } catch (error) {
         throw new Error('fichier illisible avec la clé de ce navigateur');
       }
-      return new Blob([audio], { type: audioType(audio) });
+      writeCache(id, file); // sans attendre : la lecture commence
+      return toBlob(audio);
+    },
+    /** { has(id), size } : fichiers gardés pour ce compte, toutes playlists confondues ; null si le navigateur refuse. */
+    cacheState: async function () {
+      try {
+        const cache = await caches.open(cacheName);
+        if (!isPruned) {
+          isPruned = true;
+          await pruneCache(cache).catch(function () {}); // site muet : au prochain passage
+        }
+        const requests = await cache.keys();
+        const sizes = await Promise.all(requests.map(async function (request) {
+          const response = await cache.match(request);
+          return response ? Number(response.headers.get('Content-Length')) : 0;
+        }));
+        const urls = new Set(requests.map(function (request) { return request.url; }));
+        return {
+          has: function (id) { return urls.has(fileUrl(id)); },
+          size: sizes.reduce(function (total, size) { return total + size; }, 0)
+        };
+      } catch (error) {
+        return null;
+      }
+    },
+    clearCache: function () {
+      return caches.delete(cacheName);
     }
   };
 }

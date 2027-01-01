@@ -304,6 +304,10 @@ final class AudioTest extends IntegrationTestCase
 
         $wrapped = str_repeat('A', 512);
         self::assertSame(204, $this->form(['action' => 'device', 'id' => $device['id']], ['wrapped_key' => $wrapped])->status);
+        self::assertSame(['files' => array_column(self::rows('SELECT id FROM audio_files'), 'id')], $browser->postJson('tr_offline.php', ['action' => 'files'])->json());
+        self::assertSame(['files' => []], $this->login('bob')->postJson('tr_offline.php', ['action' => 'files'])->json());
+        self::assertSame(404, $this->visitor()->postJson('tr_offline.php', ['action' => 'files'])->status);
+
         $ask = ['action' => 'device', 'id' => $device['id']];
         self::assertSame(['id' => $device['id'], 'wrapped_key' => $wrapped], $browser->postJson('tr_offline.php', $ask)->json());
         self::assertSame(404, $this->login('bob')->postJson('tr_offline.php', $ask)->status);

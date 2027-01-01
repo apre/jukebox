@@ -910,6 +910,19 @@ input[readonly] {
   white-space: normal;
 }
 
+.storage-cache {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  margin: 0.25rem 0 0;
+  font-size: 0.875rem;
+}
+
+.storage-cache .button[hidden] {
+  display: none;
+}
+
 .storage-notice {
   margin: 0.5rem 0 0;
   overflow-wrap: anywhere;
@@ -1111,6 +1124,19 @@ input[readonly] {
   flex: none;
   color: var(--primary);
   line-height: 0;
+  position: relative;
+}
+
+/* Gardé dans ce navigateur : un point sous la note. */
+.track-audio.is-kept::after {
+  content: "";
+  position: absolute;
+  bottom: -7px;
+  left: calc(50% - 2px);
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: currentColor;
 }
 
 .track-item form {
