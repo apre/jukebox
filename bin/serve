@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# Lance le serveur de développement et affiche un QR code pour l'ouvrir depuis
+# un téléphone du même réseau. Variables : PORT, LAN=0 (cet ordinateur seulement)
+# et LAN_HOST (nom à mettre dans le QR code, par exemple mon-pc.local).
+set -euo pipefail
+cd "$(dirname "$0")/.."
+port="${PORT:-8000}"
+
+# Adresse de l'interface qui mène à Internet : ni Docker, ni machine virtuelle.
+lan_ip() {
+  if command -v ip >/dev/null; then
+    ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p'
+  else
+    ipconfig getifaddr en0 2>/dev/null || ipconfig getifaddr en1 2>/dev/null
+  fi
+}
+
+listen=127.0.0.1
+echo "Sur cet ordinateur : http://localhost:$port"
+if [ "${LAN:-1}" != 0 ]; then
+  # YouTube refuse la lecture sur une page ouverte par son adresse IP. sslip.io
+  # est un DNS public : 192.168.1.2.sslip.io mène à 192.168.1.2, sans relais.
+  host="${LAN_HOST:-}"
+  if [ -z "$host" ]; then
+    ip="$(lan_ip || true)"
+    host="${ip:+$ip.sslip.io}"
+  fi
+  if [ -n "$host" ]; then
+    listen=0.0.0.0
+    url="http://$host:$port"
+    echo "Sur un téléphone du même réseau : $url"
+    if command -v qrencode >/dev/null; then
+      qrencode -t ANSIUTF8 -m 2 "$url"
+    else
+      echo "(Installe qrencode pour afficher un QR code.)"
+    fi
+    echo "Le serveur est visible de tout le réseau. Pour l'éviter : make run LAN=0"
+  else
+    echo "Aucun réseau détecté : accès depuis cet ordinateur seulement."
+  fi
+fi
+exec php -S "$listen:$port" -t . bin/router.php

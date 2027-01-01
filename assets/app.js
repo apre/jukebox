@@ -1085,6 +1085,110 @@
     });
   }
 
+  function initSpotifyImport() {
+    const form = document.getElementById('spotify-import-form');
+    const submit = document.getElementById('spotify-import-submit');
+    const status = document.getElementById('spotify-import-status');
+    const missing = document.getElementById('spotify-import-missing');
+    const reload = document.getElementById('spotify-import-reload');
+    if (!form || !submit || !status || !missing || !reload) {
+      return;
+    }
+
+    let running = false;
+
+    function setStatus(message, state) {
+      status.textContent = message;
+      status.dataset.state = state || '';
+    }
+
+    function plural(count, word) {
+      return count + ' ' + word + (count > 1 ? 's' : '');
+    }
+
+    async function send(fields) {
+      const response = await fetch(form.action, {
+        method: 'POST',
+        body: fields,
+        credentials: 'same-origin',
+        headers: { 'Accept': 'application/json' }
+      });
+      let data = {};
+      try {
+        data = await response.json();
+      } catch (error) {
+        data = {};
+      }
+      if (!response.ok || typeof data.remaining !== 'number') {
+        throw new Error(data.error || 'L’import a échoué (HTTP ' + response.status + ').');
+      }
+      return data;
+    }
+
+    window.addEventListener('beforeunload', function (event) {
+      if (running) {
+        event.preventDefault();
+        event.returnValue = '';
+      }
+    });
+
+    form.addEventListener('submit', async function (event) {
+      event.preventDefault();
+      if (running) {
+        return;
+      }
+      const list = missing.querySelector('ul');
+      let added = 0;
+      let existing = 0;
+      let notFound = 0;
+      running = true;
+      submit.disabled = true;
+      form.setAttribute('aria-busy', 'true');
+      list.textContent = '';
+      missing.hidden = true;
+      reload.hidden = true;
+      setStatus('Lecture de la playlist Spotify…', 'saving');
+
+      try {
+        const source = await send(new FormData(form));
+        const total = source.remaining;
+        const fields = new FormData(form);
+        fields.delete('url');
+        fields.append('import', source.import);
+        let remaining = total;
+        while (remaining > 0) {
+          setStatus('Import de « ' + source.name + ' » : ' + (total - remaining) + ' / ' + total + '. Garde cette page ouverte.', 'saving');
+          const step = await send(fields);
+          remaining = step.remaining;
+          added += step.added;
+          existing += step.existing;
+          step.missing.forEach(function (title) {
+            const item = document.createElement('li');
+            item.textContent = title;
+            list.appendChild(item);
+            notFound += 1;
+          });
+        }
+        let message = plural(added, 'titre') + ' ajouté' + (added > 1 ? 's' : '') + '.';
+        if (existing) {
+          message += ' ' + plural(existing, 'titre') + ' déjà présent' + (existing > 1 ? 's' : '') + '.';
+        }
+        if (source.truncated) {
+          message += ' Spotify ne donne accès qu’aux 100 premiers titres d’une playlist.';
+        }
+        setStatus(message, 'success');
+      } catch (error) {
+        setStatus((error.message || 'L’import a échoué.') + (added ? ' ' + plural(added, 'titre') + ' déjà ajouté' + (added > 1 ? 's' : '') + ' : relance l’import pour continuer.' : ''), 'error');
+      } finally {
+        running = false;
+        submit.disabled = false;
+        form.removeAttribute('aria-busy');
+        missing.hidden = notFound === 0;
+        reload.hidden = added === 0;
+      }
+    });
+  }
+
   function initPlaylistMenu() {
     const menu = document.querySelector('.new-playlist-menu');
     if (!menu) {
@@ -1176,6 +1280,7 @@
     }
     if (config.isOwner) {
       initYoutubeDiscovery();
+      initSpotifyImport();
       initReorder();
     }
   }

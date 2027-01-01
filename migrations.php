@@ -119,7 +119,7 @@ function migrate_mysql(PDO $pdo, $directory)
     try {
         // Base de la toute première version : ses playlists n’ont pas de propriétaire.
         if (table_exists($pdo, 'sessions') && !$pdo->query("SHOW COLUMNS FROM sessions LIKE 'fk_user'")->fetch()) {
-            throw new PendingMigrations('Base trop ancienne : importe d’abord database/migrate.sql (voir README.md).');
+            throw new PendingMigrations('Base trop ancienne : importe d’abord database/migrate.sql (voir docs/migrations.md).');
         }
         $pdo->exec('CREATE TABLE IF NOT EXISTS schema_migrations (name varchar(100) NOT NULL PRIMARY KEY, applied_at varchar(19) NOT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');
         foreach (pending_migrations($pdo, $directory) as $name => $path) {
@@ -133,8 +133,8 @@ function migrate_mysql(PDO $pdo, $directory)
 }
 
 /**
- * Met la base au niveau du code. SQLite : automatique. MariaDB : `bin/admin migrate`,
- * ou automatique avec DB_AUTO_MIGRATE=1 (hébergement sans accès en ligne de commande).
+ * Met la base au niveau du code. SQLite : automatique. MariaDB : `bin/admin migrate`
+ * ou migrate.php, ou automatique avec DB_AUTO_MIGRATE=1 (hébergement sans accès en ligne de commande).
  */
 function prepare_database(PDO $pdo)
 {
@@ -145,6 +145,6 @@ function prepare_database(PDO $pdo)
     }
     $pending = pending_migrations($pdo);
     if ($pending) {
-        throw new PendingMigrations('Migrations en attente : ' . implode(', ', array_keys($pending)) . '. Lance bin/admin migrate.');
+        throw new PendingMigrations('Migrations en attente : ' . implode(', ', array_keys($pending)) . '. Lance bin/admin migrate ou ouvre migrate.php.');
     }
 }

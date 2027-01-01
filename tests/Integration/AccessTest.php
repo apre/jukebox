@@ -50,6 +50,7 @@ final class AccessTest extends IntegrationTestCase
             'ajouter une sélection' => ['play_tr.php', ['videos' => ['crblDrrcunQ', 'kDF_OSyIFTU']]],
             'supprimer une piste' => ['tr_del_playlist.php', ['id' => 'TRACK']],
             'chercher sur YouTube' => ['youtube_search.php', ['q' => 'morcheeba']],
+            'importer une playlist Spotify' => ['spotify_import.php', ['url' => 'spotify:playlist:37i9dQZF1DXcBWIGoYBM5M']],
             'réordonner' => ['tr_reorder.php', ['ids' => 'REVERSED']],
         ];
     }
@@ -130,7 +131,7 @@ final class AccessTest extends IntegrationTestCase
 
     public static function internalFiles(): array
     {
-        $paths = ['.env.example', '/.env.example', '%2eenv.example', '.git/HEAD', 'database/migrations/0001_initial.sqlite.sql', 'database/jukebox.sqlite', 'docs/ONBOARDING.md', 'tests/bootstrap.php', 'vendor/autoload.php', 'bin/setup', 'composer.json', 'composer.lock', 'phpunit.xml', 'Makefile', 'README.md'];
+        $paths = ['.env.example', '/.env.example', '%2eenv.example', '.git/HEAD', 'database/migrations/0001_initial.sqlite.sql', 'database/jukebox.sqlite', 'docs/onboarding.md', 'tests/bootstrap.php', 'vendor/autoload.php', 'bin/setup', 'composer.json', 'composer.lock', 'phpunit.xml', 'Makefile', 'justfile', 'jukebox.sqlite', 'jukebox.sqlite-wal', 'tmp/fichier', 'README.md'];
         return array_combine($paths, array_map(fn ($path) => [$path], $paths));
     }
 

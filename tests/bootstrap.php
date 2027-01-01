@@ -9,3 +9,4 @@ ini_set('session.cache_limiter', '');
 putenv('JUKEBOX_CONFIG=' . __DIR__ . '/aucune-configuration.php');
 require_once __DIR__ . '/../connect_inc.php';
 require_once __DIR__ . '/../app.php';
+require_once __DIR__ . '/../spotify.php';

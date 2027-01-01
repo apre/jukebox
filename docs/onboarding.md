@@ -43,11 +43,19 @@ Chaque développeur utilise sa propre clé.
 make run
 ```
 
-Ouvre <http://127.0.0.1:8000> et crée un compte avec « Créer un compte ». Pour un compte d'administration, décommente `ADMIN_EMAIL` et `ADMIN_PASSWORD` dans `.env` avant de lancer, puis connecte-toi avec. `Ctrl+C` arrête l'application.
+Ouvre <http://localhost:8000> et crée un compte avec « Créer un compte ». Pour un compte d'administration, décommente `ADMIN_EMAIL` et `ADMIN_PASSWORD` dans `.env` avant de lancer, puis connecte-toi avec. `Ctrl+C` arrête l'application.
 
-La base est un fichier SQLite, `database/jukebox.sqlite`, créé à la première visite. Pour repartir de zéro, supprime-le.
+La base est un fichier SQLite, `database/jukebox.sqlite`, créé à la première visite, avec ses [migrations](migrations.md). Pour repartir de zéro, supprime-le.
 
 Si le port 8000 est pris : `make run PORT=8080`.
+
+### Depuis un téléphone
+
+`make run` affiche un QR code : scanne-le avec un téléphone connecté au même réseau. Il faut `qrencode` (`sudo apt-get install qrencode`) ; sans lui, seul le lien est affiché.
+
+- Le serveur est alors visible de tout le réseau, en HTTP non chiffré. Sur un réseau public, lance `make run LAN=0`.
+- Le lien passe par [sslip.io](https://sslip.io), un DNS public qui traduit `192.168.1.2.sslip.io` en `192.168.1.2`, car YouTube refuse la lecture depuis une adresse IP. Les pages, elles, ne sortent pas du réseau.
+- Si le lien ne s'ouvre pas, ta box bloque peut-être ce type de nom : essaie `make run LAN_HOST=mon-pc.local`, avec le nom de ton ordinateur. Vérifie aussi son pare-feu.
 
 ### Avec MariaDB (facultatif)
 
@@ -69,7 +77,7 @@ make test
 | `make test-integration` | L'application entière : comptes, playlists, pistes et droits d'accès |
 | `make test-mysql` | Les mêmes tests d'intégration sur MariaDB (Docker). Non inclus dans `make test` |
 
-Les tests d'intégration utilisent un fichier SQLite temporaire (ou, avec `make test-mysql`, leur propre MariaDB en mémoire sur le port 3308). **Ils ne touchent pas à ta base locale.** YouTube y est simulé : ni clé ni connexion nécessaires.
+Les tests d'intégration utilisent un fichier SQLite temporaire (ou, avec `make test-mysql`, leur propre MariaDB en mémoire sur le port 3308). **Ils ne touchent pas à ta base locale.** YouTube et Spotify y sont simulés : ni clé ni connexion nécessaires.
 
 Pour lancer un seul test :
 
@@ -89,6 +97,7 @@ Il n'y a pas de framework : chaque URL correspond à un fichier PHP à la racine
 | `connect_inc.php` | Connexion PDO (SQLite ou MariaDB), à partir des variables d'environnement |
 | `app.php` | Session, CSRF, droits d'accès, appels YouTube, fonctions communes |
 | `migrations.php` | Applique les migrations de `database/migrations/` |
+| `migrate.php` | Page qui liste et lance les migrations, avec les identifiants de `config.php` |
 | `accounts.php` | Comptes, rôles, administrateur initial, réglages du site et préférences |
 | `admin.php`, `tr_admin.php` | Console d'administration web et ses actions |
 | `settings.php`, `tr_settings.php` | Réglages de l'utilisateur |
@@ -97,6 +106,7 @@ Il n'y a pas de framework : chaque URL correspond à un fichier PHP à la racine
 | `login.php`, `register.php`, `logout.php` | Comptes |
 | `tr_*.php`, `play_tr.php` | Actions qui modifient les données |
 | `youtube_search.php` | Recherche YouTube (JSON) |
+| `spotify.php`, `spotify_import.php` | Import Spotify : lecture et correspondance des titres, puis requêtes JSON par lots |
 | `bin/admin` | Administration en ligne de commande (`bin/admin.php`) : comptes, playlists, statistiques |
 | `assets/` | CSS et JavaScript, sans étape de compilation : `themes.css` pour les thèmes, `terminal.js` pour la console et les raccourcis |
 | `database/migrations/` | Schéma de la base, étape par étape |
@@ -119,7 +129,7 @@ $playlist = load_playlist_or_exit($hash, true); // refuse les non-propriétaires
 ```
 
 - **SQL :** toujours des requêtes préparées, avec `db_query($sql, $params)`. Le SQL doit fonctionner sur SQLite et sur MariaDB : lance `make test-mysql` si tu modifies une requête.
-- **Schéma :** ajoute `database/migrations/NNNN_nom.sqlite.sql` **et** `NNNN_nom.mysql.sql`, sans jamais modifier une migration déjà publiée. Termine chaque instruction par `;` en fin de ligne. Pour MariaDB, écris-la rejouable (`IF NOT EXISTS`) : un échec n'y est pas annulé.
+- **Schéma :** ajoute `database/migrations/NNNN_nom.sqlite.sql` **et** `NNNN_nom.mysql.sql`, sans jamais modifier une migration déjà publiée. Termine chaque instruction par `;` en fin de ligne. Pour MariaDB, écris-la rejouable (`IF NOT EXISTS`) : un échec n'y est pas annulé. Voir [Migrations](migrations.md).
 - **Thème :** ajoute-le à `THEMES` dans `accounts.php`, à la liste de `assets/terminal.js` et ses couleurs dans `assets/themes.css`. Dans le CSS, utilise les variables, jamais une couleur en dur.
 - **Page d'administration :** commence par `require_admin()`, et pour une action par `require_post()`, `require_admin()` puis `verify_csrf()`.
 - **HTML :** toute valeur affichée passe par `e()`.
@@ -135,9 +145,10 @@ $playlist = load_playlist_or_exit($hash, true); // refuse les non-propriétaires
 | `Definition 8.x.y not found` pendant `make setup` | Le plugin asdf ne connaît pas cette version de PHP : `asdf plugin update php`, puis relance |
 | La compilation de PHP échoue | Une bibliothèque manque : son nom est dans le message d'erreur. Installe le paquet `-dev` correspondant |
 | `could not find driver` | PHP a été compilé sans `pdo_sqlite` : relance `make setup` et suis ses instructions |
-| « Le site est en cours de mise à jour » | Des migrations attendent sur MariaDB : `make migrate` |
+| « Le site est en cours de mise à jour » | Des migrations attendent sur MariaDB : `make migrate`. Voir [Migrations](migrations.md) |
 | `DB_USER doit être défini` | `DB_DRIVER=mysql` sans les autres lignes `DB_*` dans `.env` |
 | `Access denied` après un changement de `DB_*` dans `.env` | MariaDB n'applique ces valeurs qu'à la création de la base. Remets les anciennes |
+| « Cette vidéo n'est pas disponible » sur la plupart des titres | YouTube refuse la lecture depuis une adresse IP : ouvre <http://localhost:8000>, pas `http://127.0.0.1:8000` |
 | Port 3307 déjà utilisé | Change `DB_PORT` dans `.env` avant le premier `make db-up` |
 | Port 3308 déjà utilisé | `make test-mysql TEST_DB_PORT=3309` |
 | MariaDB ne répond pas | `docker logs jukebox-mariadb` |

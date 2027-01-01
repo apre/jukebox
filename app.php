@@ -437,6 +437,15 @@ function youtube_search_videos($query, $fetcher = null)
         return [];
     }
 
+    return array_values(youtube_playable_videos($ids, $fetcher, $snippets));
+}
+
+/** Détails des vidéos publiques et intégrables parmi 50 identifiants au plus, indexés par identifiant. */
+function youtube_playable_videos($ids, $fetcher = null, $snippets = [])
+{
+    if ($fetcher === null) {
+        $fetcher = 'youtube_api_get';
+    }
     $details = call_user_func($fetcher, 'videos', [
         'id' => implode(',', $ids),
         'part' => 'contentDetails,status,snippet',
@@ -463,14 +472,14 @@ function youtube_search_videos($query, $fetcher = null)
             continue;
         }
 
-        $snippet = isset($video['snippet']) && is_array($video['snippet']) ? $video['snippet'] : $snippets[$id];
+        $snippet = isset($video['snippet']) && is_array($video['snippet']) ? $video['snippet'] : (isset($snippets[$id]) ? $snippets[$id] : []);
         $title = isset($snippet['title']) ? trim(html_entity_decode((string) $snippet['title'], ENT_QUOTES | ENT_HTML5, 'UTF-8')) : '';
         if ($title === '') {
             continue;
         }
         $channel = isset($snippet['channelTitle']) ? trim(html_entity_decode((string) $snippet['channelTitle'], ENT_QUOTES | ENT_HTML5, 'UTF-8')) : '';
         $duration = isset($video['contentDetails']['duration']) ? youtube_duration_to_seconds($video['contentDetails']['duration']) : null;
-        $results[] = [
+        $results[$id] = [
             'id' => $id,
             'title' => $title,
             'channel' => $channel,

@@ -7,12 +7,17 @@
 !/config.example.php
 
 # Base SQLite locale (et ses journaux)
+/*.sqlite
+/*.sqlite-*
 /database/*.sqlite
 /database/*.sqlite-*
 
 # Dépendances et cache de tests
 /vendor/
 /.phpunit.cache/
+
+# Fichiers de travail
+/tmp/
 
 # Éditeurs / OS
 .idea/

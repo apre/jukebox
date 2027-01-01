@@ -16,11 +16,12 @@ return [
     // 'DB_PATH' => '/home/compte/donnees/jukebox.sqlite',
 
     // MariaDB seulement : '1' applique les migrations à la première visite,
-    // pour un hébergement sans ligne de commande. Sinon : bin/admin migrate.
+    // sans rien lancer. Sinon : page migrate.php, ou bin/admin migrate.
     // 'DB_AUTO_MIGRATE' => '1',
 
     // Administrateur créé à la première connexion, tant que le site n’en a aucun.
-    // Mot de passe : 12 caractères au moins. À retirer d’ici une fois le compte créé.
+    // Mot de passe : 12 caractères au moins. Ces identifiants ouvrent aussi migrate.php,
+    // fermée tant qu’ils manquent : retire-les d’ici quand tu n’en as plus besoin.
     // 'ADMIN_EMAIL' => '',
     // 'ADMIN_PASSWORD' => '',
     // 'ADMIN_NAME' => 'Admin',
