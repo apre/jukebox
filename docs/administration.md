@@ -37,3 +37,39 @@ Il permet aussi de créer un compte, remplacer un mot de passe, transférer, mas
 - Remplacer un mot de passe ne ferme pas les sessions déjà ouvertes, mais oublie les appareils « Rester connecté ».
 - Avec SQLite, lance l’outil avec l’utilisateur du serveur web (`sudo -u www-data bin/admin …`), pour que les fichiers créés lui restent accessibles.
 - Une sauvegarde contient les adresses e-mail et les mots de passe hachés : ne la laisse pas dans un dossier public.
+
+## Promouvoir un administrateur en SQL
+
+À utiliser quand ni la console web ni `bin/admin user:promote` ne sont accessibles, par exemple sur un hébergement sans SSH, avec phpMyAdmin. Le compte doit déjà exister : sinon, inscris-toi d’abord sur le site.
+
+Ouvre la base indiquée dans `config.php` : l’onglet « SQL » de phpMyAdmin, ou un terminal.
+
+```bash
+mysql -h <DB_HOST> -P <DB_PORT> -u <DB_USER> -p <DB_NAME>      # MariaDB
+sudo -u www-data sqlite3 database/jukebox.sqlite               # SQLite, ou le fichier de DB_PATH
+```
+
+Les requêtes sont les mêmes pour les deux bases :
+
+```sql
+-- 1. Vérifier le compte
+SELECT id, email, display_name, role FROM users WHERE email = 'alice@example.com';
+
+-- 2. Le promouvoir
+UPDATE users SET role = 'admin' WHERE email = 'alice@example.com';
+
+-- 3. Contrôler la liste des administrateurs
+SELECT id, email, role FROM users WHERE role = 'admin';
+```
+
+- N’oublie pas le `WHERE` : sans lui, tous les comptes deviennent administrateurs.
+- Le rôle s’écrit exactement `admin`, en minuscules. Toute autre valeur ne donne aucun droit.
+- L’effet est immédiat, sans reconnexion : le lien « Admin » apparaît à la page suivante.
+- Un compte désactivé le reste : réactive-le depuis la console web ou avec `bin/admin`.
+- Si la colonne `role` n’existe pas, applique d’abord les [migrations](migrations.md).
+
+Pour retirer les droits, remets `user`, en gardant au moins un administrateur :
+
+```sql
+UPDATE users SET role = 'user' WHERE email = 'alice@example.com';
+```
