@@ -53,6 +53,15 @@ function api_login()
     json_response(200, ['token' => $token, 'user_id' => $result['user_id']]);
 }
 
+/** Vidéo de la piste donnée par « track » ; false si elle n’est pas dans les playlists du compte. */
+function api_track_code($user)
+{
+    return db_query(
+        'SELECT p.yt_code FROM playlist p JOIN sessions s ON s.id = p.fk_session WHERE p.id = ? AND s.fk_user = ?',
+        [(int) positive_int(api_text($_GET, 'track')), $user['id']]
+    )->fetchColumn();
+}
+
 /**
  * Reçoit un fichier chiffré en corps brut et l’associe à une piste. Renvoie [code, message],
  * sans exit : il sauterait le bloc finally, qui fait le ménage.
@@ -64,10 +73,7 @@ function receive_audio_file($user)
         return [400, 'Identifiant invalide.'];
     }
     // Le fichier est lié à cette vidéo par son chiffrement : elle doit être celle de la piste.
-    $code = db_query(
-        'SELECT p.yt_code FROM playlist p JOIN sessions s ON s.id = p.fk_session WHERE p.id = ? AND s.fk_user = ?',
-        [(int) positive_int(api_text($_GET, 'track')), $user['id']]
-    )->fetchColumn();
+    $code = api_track_code($user);
     if (!is_string($code) || $code !== api_text($_GET, 'code') || !preg_match('/^[A-Za-z0-9_-]{11}$/D', $code)) {
         return [404, 'Titre introuvable dans tes playlists.'];
     }
@@ -146,6 +152,13 @@ switch ($action) {
         clean_audio_files();
         list($status, $message) = receive_audio_file($user);
         api_response($status, $message);
+
+    case 'delete':
+        $code = api_track_code($user);
+        if (!is_string($code)) {
+            api_response(404, 'Titre introuvable dans tes playlists.');
+        }
+        delete_track_audio($user['id'], $code) ? api_response(204) : api_response(404, 'Ce titre n’a pas de fichier.');
 
     case 'devices':
         json_response(200, db_query('SELECT id, public_key, created_at FROM audio_devices WHERE fk_user = ? AND wrapped_key IS NULL ORDER BY created_at, id', [$user['id']])->fetchAll());

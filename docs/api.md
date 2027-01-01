@@ -86,11 +86,12 @@ Retire le jeton envoyé. Réponse 204. L’outil efface ensuite sa copie du jeto
 
 ```json
 [
-  {"id": 318, "playlist": "Route", "title": "The Sea", "yt_code": "kDF_OSyIFTU", "status": "pending", "size": 0}
+  {"id": 318, "playlist_id": 12, "playlist": "Route", "title": "The Sea", "yt_code": "kDF_OSyIFTU", "status": "pending", "size": 0}
 ]
 ```
 
-- `id` : entier, désigne le titre dans une playlist. C’est lui que l’utilisateur donne à `upload`.
+- `id` : entier, désigne le titre dans une playlist. C’est lui que l’utilisateur donne à `upload` et à `rm`.
+- `playlist_id` : entier, distingue deux playlists du même nom. Une playlist vide n’apparaît pas.
 - `yt_code` : vidéo du titre. Peut être `null` ou mal formé pour un très vieux titre : un tel titre ne peut pas recevoir de fichier.
 - `status` : `null` (pas demandé), `pending` (demandé, sans fichier) ou `ready` (fichier reçu).
 - `size` : taille du fichier chiffré, 0 s’il n’y en a pas.
@@ -132,6 +133,16 @@ Le site ne peut pas vérifier un contenu chiffré. C’est à l’outil de refus
 | --- | --- |
 | M4A (AAC) | `ftyp` aux octets 4 à 7 |
 | MP3 | `ID3`, ou un premier octet `FF` suivi d’un octet `b` tel que `b & E6 = E2` |
+
+## Suppression d’un fichier : `delete`
+
+| Paramètre | Où | Contenu |
+| --- | --- | --- |
+| `track` | adresse | `id` du titre |
+
+Supprime le fichier du site et libère sa place. Le titre redevient `pending` et peut recevoir un nouveau fichier, sans `replace`. Si la vidéo est dans plusieurs playlists, son fichier disparaît de toutes. Le secret du compte ne change pas.
+
+Réponse 204. 404 : ce titre n’est pas dans les playlists du compte, ou n’a pas de fichier.
 
 ## Téléphones
 
@@ -229,15 +240,45 @@ Les octets sont en hexadécimal.
 | --- | --- |
 | `login <site> <e-mail> [--stdin]` | `login` |
 | `logout` | `logout` |
-| `list [--all] [--json]` | `tracks`, puis `account` pour la place utilisée |
-| `upload <id> <fichier> [--replace]` | `tracks` avec `all=1`, `account`, puis `upload` |
+| `list [--all]` | `tracks`, puis `account` pour la place utilisée |
+| `ls [playlist]` | `tracks` avec `all=1` |
+| `cd [playlist]` | `tracks` avec `all=1` ; aucun appel pour revenir à la racine |
+| `rm <titre>...` | `tracks` avec `all=1`, puis `delete` pour chaque fichier |
+| `upload <titre> <fichier> [--replace]` | `tracks` avec `all=1`, `account`, puis `upload` |
 | `devices` | `devices` |
 | `devices <id>` | `devices`, `account`, puis `device` |
 | `reset [--yes]` | `reset` |
 
 - Le mot de passe est demandé sans être affiché, ou lu sur l’entrée standard avec `--stdin`. Jamais en argument : il resterait dans l’historique.
-- `list --json` affiche la réponse de `tracks` telle quelle.
-- Code de sortie : 0 réussi, 1 échec, 2 commande mal écrite. Les erreurs vont sur la sortie d’erreur.
+- `cd` retient la playlist choisie d’une commande à l’autre. `cd`, `cd /` et `cd ..` en sortent. Sans argument, `ls` montre cette playlist, ou la liste des playlists si aucune n’est choisie ; `ls /` montre toujours cette liste.
+- `<playlist>` et `<titre>` sont un numéro ou un nom exact, sans tenir compte des majuscules. Un nombre est toujours un numéro. Un nom de titre est cherché dans la playlist choisie seulement. Si plusieurs éléments ont ce nom, l’outil demande le numéro.
+- `rm` vérifie tous les titres avant la première suppression. Il ne demande pas de confirmation.
+- `list` et `ls` affichent l’adresse YouTube de chaque titre : `https://www.youtube.com/watch?v={yt_code}`, ou `-` si `yt_code` est absent ou mal formé.
+- Les questions posées à l’utilisateur vont sur la sortie d’erreur.
+
+### Sortie JSON
+
+Toutes les commandes acceptent `--json`. La sortie standard ne porte alors que le résultat. Les avertissements, comme la création du secret, vont sur la sortie d’erreur. Les erreurs y restent en texte, sans JSON sur la sortie standard : se fier au code de sortie.
+
+Un *titre* est un élément de la réponse de `tracks`, avec en plus `url` : son adresse YouTube, ou `null`.
+
+| Commande | Résultat |
+| --- | --- |
+| `login` | `{"site", "email", "user_id"}`, sans le jeton |
+| `logout` | `{"site", "email"}` |
+| `list` | Liste de titres |
+| `ls`, sur la liste des playlists | Liste de `{"id", "name", "ready", "total"}` : titres prêts et nombre de titres |
+| `ls`, dans une playlist | Liste de titres |
+| `cd` | `{"id", "name"}` ; `id` vaut `null` à la racine |
+| `upload` | Le titre, dans son nouvel état |
+| `rm` | Liste des titres dont le fichier est supprimé, dans leur nouvel état |
+| `devices` | Réponse de `devices` |
+| `devices <id>` | Le téléphone autorisé |
+| `reset` | `{"reset": true}` |
+
+### Codes de sortie
+
+0 réussi, 1 échec, 2 commande mal écrite. Les erreurs vont sur la sortie d’erreur.
 
 ### Fichiers locaux
 
@@ -245,7 +286,7 @@ Dans `$XDG_CONFIG_HOME/jukebox`, ou `~/.config/jukebox` par défaut. Dossier en 
 
 | Fichier | Contenu |
 | --- | --- |
-| `login.json` | `{"site": "https://exemple.com/", "email": "…", "user_id": 42, "token": "…"}`. `site` finit par `/` |
+| `login.json` | `{"site": "https://exemple.com/", "email": "…", "user_id": 42, "token": "…"}`. `site` finit par `/`. `playlist`, facultatif : numéro de la playlist choisie par `cd` |
 | `secret-{site}-{user_id}` | Secret en hexadécimal, 64 caractères et un retour à la ligne |
 
 Dans ce nom, `{site}` est l’adresse sans `https://`, où chaque suite de caractères autres que `A-Z a-z 0-9 _ . -` devient un seul `_` : `https://exemple.com/` et le compte 42 donnent `secret-exemple.com_-42`.

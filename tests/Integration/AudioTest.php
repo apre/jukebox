@@ -172,7 +172,8 @@ final class AudioTest extends IntegrationTestCase
         self::execute('INSERT INTO audio_files (id, fk_user, yt_code, updated_at) VALUES (?, ?, ?, ?)', [uuid7(), $alice, self::CODE, time()]);
 
         $this->connect('alice');
-        $expected = ['id' => $wanted, 'playlist' => 'Ma playlist', 'title' => 'Titre ' . self::CODE, 'yt_code' => self::CODE, 'status' => 'pending', 'size' => 0];
+        $playlist = (int) self::rows('SELECT fk_session FROM playlist WHERE id = ?', [$wanted])[0]['fk_session'];
+        $expected = ['id' => $wanted, 'playlist_id' => $playlist, 'playlist' => 'Ma playlist', 'title' => 'Titre ' . self::CODE, 'yt_code' => self::CODE, 'status' => 'pending', 'size' => 0];
         self::assertSame([$expected], $this->call(['action' => 'tracks'])->json());
         $all = $this->call(['action' => 'tracks', 'all' => '1'])->json();
         self::assertSame([$wanted => 'pending', $other => null], array_column($all, 'status', 'id'));
@@ -194,6 +195,31 @@ final class AudioTest extends IntegrationTestCase
         self::assertSame([$new], array_map('file_get_contents', self::storedFiles()));
         self::assertSame(strlen($new), $this->call(['action' => 'account'])->json()['used']);
         self::assertSame('ready', $this->call(['action' => 'tracks'])->json()[0]['status']);
+    }
+
+    #[TestDox('Supprime un fichier, et lui seul ; le titre peut en recevoir un autre')]
+    public function testDelete(): void
+    {
+        $alice = $this->createAllowedUser('alice');
+        $bob = $this->createAllowedUser('bob');
+        $this->connect('bob');
+        $bobTrack = $this->track($bob);
+        $bobFile = self::encrypted();
+        self::assertSame(204, $this->upload($bobTrack, $bobFile)->status);
+
+        $this->connect('alice');
+        $track = $this->track($alice);
+        self::assertSame(404, $this->call(['action' => 'delete', 'track' => $track])->status);
+        self::assertSame(204, $this->upload($track, self::encrypted())->status);
+        self::assertSame(404, $this->call(['action' => 'delete', 'track' => $bobTrack])->status);
+        self::assertSame(404, $this->call(['action' => 'delete'])->status);
+        self::assertCount(2, self::storedFiles());
+
+        self::assertSame(204, $this->call(['action' => 'delete', 'track' => $track])->status);
+        self::assertSame([$bobFile], array_map('file_get_contents', self::storedFiles()));
+        self::assertSame(0, $this->call(['action' => 'account'])->json()['used']);
+        self::assertSame('pending', $this->call(['action' => 'tracks'])->json()[0]['status']);
+        self::assertSame(204, $this->upload($track, self::encrypted())->status);
     }
 
     #[TestDox('Refuse la piste d’un autre compte, une autre vidéo et un identifiant déjà pris')]
@@ -300,6 +326,15 @@ final class AudioTest extends IntegrationTestCase
         return $this->runProgram(['node', dirname(__DIR__, 2) . '/bin/jb', ...$args], ['XDG_CONFIG_HOME' => $this->directory], $input);
     }
 
+    /** Sortie standard seule : les avertissements n’ont pas à s’y trouver. */
+    private function json(array $args, string $input = ''): array
+    {
+        $command = ['sh', '-c', 'exec node "$@" 2>/dev/null', 'sh', dirname(__DIR__, 2) . '/bin/jb', ...$args, '--json'];
+        $result = $this->runProgram($command, ['XDG_CONFIG_HOME' => $this->directory], $input);
+        self::assertSame(0, $result['code'], $result['out']);
+        return json_decode($result['out'], true, 512, JSON_THROW_ON_ERROR);
+    }
+
     private function succeed(array $args, string $input = ''): string
     {
         $result = $this->jukebox($args, $input);
@@ -376,6 +411,77 @@ final class AudioTest extends IntegrationTestCase
         self::assertStringContainsString('demandé', $this->succeed(['list']));
         $this->succeed(['upload', $track, $song]);
         self::assertSame('ID3 audio', $this->decrypt($alice));
+    }
+
+    #[TestDox('bin/jb : ls, cd et rm, comme des dossiers')]
+    public function testToolFolders(): void
+    {
+        $alice = $this->createAllowedUser('alice');
+        $track = (string) $this->track($alice);
+        $other = (string) $this->track($alice, 'crblDrrcunQ');
+        $route = (string) self::rows('SELECT fk_session FROM playlist WHERE id = ?', [$track])[0]['fk_session'];
+        $song = $this->directory . '/a.mp3';
+        file_put_contents($song, 'ID3 audio');
+        $this->succeed(['login', Server::instance()->url, 'alice@example.com', '--stdin'], self::PASSWORD);
+
+        self::assertStringContainsString('0/1  Ma playlist/', $this->succeed(['ls']));
+        $this->refuse(['cd', 'Ma playlist'], 'précise le numéro');
+        $this->refuse(['cd', 'Absente'], 'Aucune playlist');
+        $this->refuse(['rm', 'Titre ' . self::CODE], 'jb cd');
+        self::execute('UPDATE sessions SET nom = ? WHERE id = ?', ['Été', $route]);
+        self::assertSame("/Été\n", $this->succeed(['cd', 'été']));
+        $list = $this->succeed(['ls']);
+        self::assertStringContainsString('Titre ' . self::CODE, $list);
+        self::assertStringNotContainsString('crblDrrcunQ', $list);
+        self::assertStringContainsString('Ma playlist/', $this->succeed(['ls', '/']));
+        self::assertStringContainsString('crblDrrcunQ', $this->succeed(['ls', 'Ma playlist']));
+
+        $this->succeed(['upload', 'titre ' . self::CODE, $song]);
+        $this->refuse(['rm', $track, $other], 'Rien n’a été supprimé');
+        self::assertCount(1, self::storedFiles());
+        self::assertStringContainsString('Fichier supprimé', $this->succeed(['rm', $track]));
+        self::assertSame([], self::storedFiles());
+        $this->refuse(['rm', $track], 'n’a pas de fichier');
+        $this->succeed(['upload', $track, $song]);
+        self::assertSame('ID3 audio', $this->decrypt($alice));
+
+        self::execute('DELETE FROM playlist WHERE id = ?', [$track]);
+        $this->refuse(['ls'], 'n’existe plus');
+        self::assertSame("/\n", $this->succeed(['cd', '..']));
+        self::assertStringContainsString('Ma playlist/', $this->succeed(['ls']));
+    }
+
+    #[TestDox('bin/jb --json : un résultat JSON seul sur la sortie standard, avec l’adresse YouTube')]
+    public function testToolJson(): void
+    {
+        $alice = $this->createAllowedUser('alice');
+        $track = $this->track($alice);
+        $playlist = (int) self::rows('SELECT fk_session FROM playlist WHERE id = ?', [$track])[0]['fk_session'];
+        $url = 'https://www.youtube.com/watch?v=' . self::CODE;
+        $song = $this->directory . '/a.mp3';
+        file_put_contents($song, 'ID3 audio');
+
+        $site = Server::instance()->url . '/';
+        self::assertSame(['site' => $site, 'email' => 'alice@example.com', 'user_id' => $alice], $this->json(['login', $site, 'alice@example.com', '--stdin'], self::PASSWORD));
+        self::assertSame([], $this->json(['list']));
+        self::assertSame([['id' => $playlist, 'name' => 'Ma playlist', 'ready' => 0, 'total' => 1]], $this->json(['ls']));
+        self::assertSame(['id' => $playlist, 'name' => 'Ma playlist'], $this->json(['cd', (string) $playlist]));
+        self::assertStringContainsString($url, $this->succeed(['ls']));
+        self::assertStringContainsString($url, $this->succeed(['list', '--all']));
+
+        $expected = ['id' => $track, 'playlist_id' => $playlist, 'playlist' => 'Ma playlist', 'title' => 'Titre ' . self::CODE, 'yt_code' => self::CODE, 'status' => null, 'size' => 0, 'url' => $url];
+        self::assertSame([$expected], $this->json(['ls']));
+        // Premier envoi : l’avis de création du secret ne se mêle pas au JSON.
+        $ready = ['status' => 'ready', 'size' => 9 + 32] + $expected;
+        self::assertEquals($ready, $this->json(['upload', (string) $track, $song]));
+        self::assertEquals([$ready], $this->json(['list']));
+        self::assertEquals([['status' => 'pending'] + $expected], $this->json(['rm', (string) $track]));
+        self::assertSame([], $this->json(['devices']));
+        self::assertSame(['reset' => true], $this->json(['reset', '--yes']));
+        self::execute('UPDATE playlist SET yt_code = NULL WHERE id = ?', [$track]);
+        self::assertNull($this->json(['ls'])[0]['url']);
+        self::assertSame(['id' => null, 'name' => '/'], $this->json(['cd']));
+        self::assertSame(['site' => $site, 'email' => 'alice@example.com'], $this->json(['logout']));
     }
 
     #[TestDox('bin/jb refuse un site en HTTP')]

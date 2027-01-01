@@ -91,7 +91,7 @@ function clean_audio_files()
 function audio_tracks($user_id, $all)
 {
     $tracks = db_query(
-        'SELECT p.id, s.nom AS playlist, p.title, p.yt_code, a.status, a.size
+        'SELECT p.id, s.id AS playlist_id, s.nom AS playlist, p.title, p.yt_code, a.status, a.size
         FROM playlist p JOIN sessions s ON s.id = p.fk_session
         LEFT JOIN audio_files a ON a.fk_user = s.fk_user AND a.yt_code = p.yt_code
         WHERE s.fk_user = ?' . ($all ? '' : ' AND a.id IS NOT NULL') . '
@@ -100,6 +100,7 @@ function audio_tracks($user_id, $all)
     )->fetchAll();
     return array_map(function ($track) {
         $track['id'] = (int) $track['id'];
+        $track['playlist_id'] = (int) $track['playlist_id'];
         $track['size'] = (int) $track['size'];
         return $track;
     }, $tracks);
@@ -141,6 +142,29 @@ function publish_audio_file($user_id, $id, $code, $temporary, $size, $replace)
         delete_audio_files([$old['id']]);
     }
     return $result;
+}
+
+/** Supprime le fichier d’une vidéo, qui redevient « demandée ». false : elle n’en avait pas. */
+function delete_track_audio($user_id, $code)
+{
+    db()->beginTransaction();
+    try {
+        // Même verrou que publish_audio_file() : un envoi simultané passe avant ou après.
+        db_query('UPDATE users SET offline_audio = offline_audio WHERE id = ?', [$user_id]);
+        $id = db_query("SELECT id FROM audio_files WHERE fk_user = ? AND yt_code = ? AND status = 'ready'", [$user_id, $code])->fetchColumn();
+        if ($id !== false) {
+            db_query("UPDATE audio_files SET status = 'pending', size = 0, updated_at = ? WHERE id = ?", [time(), $id]);
+        }
+        db()->commit();
+    } catch (Throwable $exception) {
+        db()->rollBack();
+        throw $exception;
+    }
+    if ($id === false) {
+        return false;
+    }
+    delete_audio_files([$id]);
+    return true;
 }
 
 // --- Secret de l’utilisateur ---

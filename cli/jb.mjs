@@ -17,14 +17,19 @@ const HELP = `Usage : jb <commande>
   login <site> <e-mail>     Connecte cet ordinateur à ton compte
   logout                    Le déconnecte ; ton secret est conservé
   list                      Titres demandés hors connexion, et leur état
-  upload <id> <fichier>     Chiffre un fichier MP3 ou M4A et l’associe à un titre
+  ls [playlist]             Playlists, ou titres de la playlist choisie (« ls / » : playlists)
+  cd [playlist]             Choisit une playlist ; « cd », « cd / » ou « cd .. » en sort
+  upload <titre> <fichier>  Chiffre un fichier MP3 ou M4A et l’associe à un titre
+  rm <titre>...             Supprime du site le fichier d’un titre, pour en envoyer un autre
   devices                   Téléphones en attente d’autorisation
   devices <id>              Autorise un téléphone à lire tes fichiers
   reset                     Secret perdu : supprime tes fichiers du site pour recommencer
 
+<playlist> : numéro ou nom. <titre> : numéro, ou nom exact dans la playlist choisie.
+
 Options
   --all       list : tous les titres de tes playlists
-  --json      list : sortie JSON, pour les scripts
+  --json      toutes les commandes : résultat en JSON, pour les scripts
   --replace   upload : remplace le fichier déjà associé
   --stdin     login : lit le mot de passe sur l’entrée standard
   --yes       reset : ne demande pas de confirmation
@@ -46,8 +51,18 @@ function clean(text) {
   return String(text).replace(/[\p{Cc}\u202a-\u202e\u2066-\u2069]+/gu, ' ');
 }
 
+/** Avec --json, la sortie standard ne porte que le résultat de la commande. */
+let json = false;
+
 function say(text) {
-  console.log(clean(text));
+  if (!json) {
+    console.log(clean(text));
+  }
+}
+
+/** À lire même avec --json : passe alors par la sortie d’erreur. */
+function warn(text) {
+  (json ? console.error : console.log)(clean(text));
 }
 
 function megabytes(size) {
@@ -133,8 +148,8 @@ async function accountSecret(login) {
   }
   if (!secret) {
     secret = createSecret(path);
-    say('Secret créé : ' + path);
-    say('Sauvegarde ce fichier. Sans lui, tes titres seront à envoyer de nouveau.');
+    warn('Secret créé : ' + path);
+    warn('Sauvegarde ce fichier. Sans lui, tes titres seront à envoyer de nouveau.');
   }
   return secret;
 }
@@ -154,27 +169,96 @@ async function readPassword(fromStdin) {
 }
 
 async function ask(question, hidden = false) {
-  const output = hidden ? new Writable({ write: (chunk, encoding, done) => done() }) : process.stdout;
+  const output = hidden ? new Writable({ write: (chunk, encoding, done) => done() }) : process.stderr;
   const terminal = createInterface({ input: process.stdin, output, terminal: true });
   terminal.on('SIGINT', () => {
-    console.log();
+    console.error();
     process.exit(130);
   });
   if (hidden) {
-    process.stdout.write(question);
+    process.stderr.write(question);
   }
   const answer = await terminal.question(hidden ? '' : question);
   terminal.close();
   if (hidden) {
-    console.log();
+    console.error();
   }
   return answer;
+}
+
+// --- Playlists, vues comme des dossiers ---
+
+const ROOT = ['/', '..'];
+
+/** Titres du site, avec l’adresse de leur vidéo ; null si son code est absent ou mal formé. */
+async function fetchTracks(login, all = true) {
+  const tracks = await call(login, { action: 'tracks', all: all ? '1' : '0' });
+  return tracks.map((track) => ({
+    ...track,
+    url: /^[\w-]{11}$/.test(track.yt_code ?? '') ? 'https://www.youtube.com/watch?v=' + track.yt_code : null,
+  }));
+}
+
+/** Playlists qui ont au moins un titre, dans l’ordre du site. */
+function groupByPlaylist(tracks) {
+  const playlists = new Map();
+  for (const track of tracks) {
+    if (!playlists.has(track.playlist_id)) {
+      playlists.set(track.playlist_id, { id: track.playlist_id, name: track.playlist, tracks: [] });
+    }
+    playlists.get(track.playlist_id).tracks.push(track);
+  }
+  return [...playlists.values()];
+}
+
+function sameName(a, b) {
+  const simplify = (text) => clean(text).normalize('NFC').trim().toLowerCase();
+  return simplify(a) === simplify(b);
+}
+
+/** Un nombre est toujours un numéro, jamais un nom : « rm 1979 » ne doit pas être ambigu. */
+function pick(candidates, reference, nameKey, missing) {
+  const found = /^\d+$/.test(reference)
+    ? candidates.filter((candidate) => String(candidate.id) === reference)
+    : candidates.filter((candidate) => sameName(candidate[nameKey] ?? '', reference));
+  if (!found.length) {
+    throw new Error(missing);
+  }
+  if (found.length > 1) {
+    throw new Error('Plusieurs « ' + reference + ' » : précise le numéro (' + found.map((candidate) => candidate.id).join(', ') + ').');
+  }
+  return found[0];
+}
+
+function findPlaylist(tracks, reference) {
+  return pick(groupByPlaylist(tracks), reference, 'name', 'Aucune playlist « ' + reference + ' » avec des titres : voir « jb ls / ».');
+}
+
+function findTrack(login, tracks, reference) {
+  if (/^\d+$/.test(reference)) {
+    return pick(tracks, reference, 'title', 'Aucun titre n° ' + reference + ' dans tes playlists : voir « jb ls ».');
+  }
+  if (!login.playlist) {
+    throw new Error('Donne le numéro du titre, ou choisis d’abord sa playlist avec « jb cd ».');
+  }
+  return pick(tracks.filter((track) => track.playlist_id === login.playlist), reference, 'title',
+    'Aucun titre « ' + reference + ' » dans la playlist choisie : voir « jb ls ».');
 }
 
 // --- Commandes ---
 
 const STATUS = { pending: 'demandé', ready: 'prêt' };
 
+function idWidth(items) {
+  return Math.max(2, ...items.map((item) => String(item.id).length));
+}
+
+function sayTrack(track, width) {
+  const size = track.status === 'ready' ? megabytes(track.size) : '';
+  say('  ' + String(track.id).padStart(width) + '  ' + (STATUS[track.status] ?? '-').padEnd(8) + size.padStart(8) + '  ' + (track.url ?? '-').padEnd(43) + '  ' + track.title);
+}
+
+/** Chaque commande parle avec say(), et renvoie ce qu’affiche --json. */
 const commands = {
   async login([site, email], options) {
     const url = siteUrl(site);
@@ -183,6 +267,7 @@ const commands = {
     mkdirSync(directory, { recursive: true, mode: 0o700 });
     saveLogin({ site: url, email, user_id, token });
     say('Connecté : ' + email + ' sur ' + url);
+    return { site: url, email, user_id };
   },
 
   async logout() {
@@ -191,55 +276,109 @@ const commands = {
       await call(login, { action: 'logout' });
     } catch (error) {
       if (error.status !== 401) {
-        say('Le site n’a pas pu être prévenu (' + error.message + '). Le jeton y expirera seul, 90 jours après sa dernière utilisation.');
+        warn('Le site n’a pas pu être prévenu (' + error.message + '). Le jeton y expirera seul, 90 jours après sa dernière utilisation.');
       }
     }
     rmSync(loginFile);
     say('Déconnecté. Ton secret est conservé : ' + secretPath(login));
+    return { site: login.site, email: login.email };
   },
 
   async list(args, options) {
     const login = readLogin();
-    const tracks = await call(login, { action: 'tracks', all: options.all ? '1' : '0' });
-    if (options.json) {
-      console.log(JSON.stringify(tracks, null, 2));
-      return;
+    const tracks = await fetchTracks(login, Boolean(options.all));
+    if (json) {
+      return tracks;
     }
     if (!tracks.length) {
       say(options.all ? 'Tes playlists sont vides.' : 'Aucun titre demandé. « jb list --all » montre tous tes titres.');
     }
-    const width = Math.max(2, ...tracks.map((track) => String(track.id).length));
-    let playlist = null;
-    for (const track of tracks) {
-      if (track.playlist !== playlist) {
-        playlist = track.playlist;
-        console.log((track === tracks[0] ? '' : '\n') + clean(playlist));
+    const width = idWidth(tracks);
+    for (const [index, playlist] of groupByPlaylist(tracks).entries()) {
+      if (index) {
+        say('');
       }
-      const size = track.status === 'ready' ? megabytes(track.size) : '';
-      say('  ' + String(track.id).padStart(width) + '  ' + (STATUS[track.status] ?? '-').padEnd(8) + size.padStart(8) + '  ' + track.title);
+      say(playlist.name);
+      playlist.tracks.forEach((track) => sayTrack(track, width));
     }
     const { used, quota } = await call(login, { action: 'account' });
-    console.log('\nPlace utilisée : ' + megabytes(used) + ' sur ' + megabytes(quota));
+    say('');
+    say('Place utilisée : ' + megabytes(used) + ' sur ' + megabytes(quota));
+    return tracks;
   },
 
-  async upload([id, path], options) {
+  async ls([reference]) {
+    const login = readLogin();
+    const tracks = await fetchTracks(login);
+    if (ROOT.includes(reference) || (!reference && !login.playlist)) {
+      const playlists = groupByPlaylist(tracks).map(({ id, name, tracks: content }) => (
+        { id, name, ready: content.filter((track) => track.status === 'ready').length, total: content.length }));
+      const width = idWidth(playlists);
+      for (const { id, name, ready, total } of playlists) {
+        say(String(id).padStart(width) + '  ' + (ready + '/' + total).padStart(7) + '  ' + name + '/');
+      }
+      say(playlists.length ? 'Titres prêts / total. « jb cd <playlist> » pour en choisir une.' : 'Tes playlists sont vides.');
+      return playlists;
+    }
+    const playlist = reference
+      ? findPlaylist(tracks, reference)
+      : pick(groupByPlaylist(tracks), String(login.playlist), 'name', 'La playlist choisie est vide ou n’existe plus : « jb cd » pour en sortir.');
+    say('/' + playlist.name);
+    const width = idWidth(playlist.tracks);
+    playlist.tracks.forEach((track) => sayTrack(track, width));
+    return playlist.tracks;
+  },
+
+  async cd([reference = '/']) {
+    const login = readLogin();
+    if (ROOT.includes(reference)) {
+      delete login.playlist;
+      saveLogin(login);
+      say('/');
+      return { id: null, name: '/' };
+    }
+    const playlist = findPlaylist(await fetchTracks(login), reference);
+    saveLogin({ ...login, playlist: playlist.id });
+    say('/' + playlist.name);
+    return { id: playlist.id, name: playlist.name };
+  },
+
+  async rm(references) {
+    const login = readLogin();
+    const tracks = await fetchTracks(login);
+    // Tout est vérifié avant la première suppression. Une vidéo en double n’a qu’un fichier.
+    const chosen = new Map();
+    for (const reference of references) {
+      const track = findTrack(login, tracks, reference);
+      if (track.status !== 'ready') {
+        throw new Error('« ' + track.title + ' » n’a pas de fichier. Rien n’a été supprimé.');
+      }
+      chosen.set(track.yt_code, track);
+    }
+    for (const track of chosen.values()) {
+      await call(login, { action: 'delete', track: track.id });
+      const copies = tracks.filter((other) => other.yt_code === track.yt_code).length - 1;
+      say('Fichier supprimé du site : « ' + track.title + ' »' + (copies ? ' (présent ' + (copies + 1) + ' fois dans tes playlists, avec le même fichier)' : ''));
+    }
+    return [...chosen.values()].map((track) => ({ ...track, status: 'pending', size: 0 }));
+  },
+
+  async upload([reference, path], options) {
     const login = readLogin();
     const audio = await readAudio(path);
-    const track = (await call(login, { action: 'tracks', all: '1' })).find((candidate) => String(candidate.id) === id);
-    if (!track) {
-      throw new Error('Aucun titre n° ' + id + ' dans tes playlists : voir « jb list --all ».');
-    }
+    const track = findTrack(login, await fetchTracks(login), reference);
     if (track.status === 'ready' && !options.replace) {
       throw new Error('« ' + track.title + ' » a déjà un fichier. Ajoute --replace pour le remplacer.');
     }
     const secret = await accountSecret(login);
     const uuid = randomUUID();
     const file = await encryptTrack(await accountKey(secret, login.user_id), uuid, track.yt_code, audio);
-    await call(login, { action: 'upload', id: uuid, track: id, code: track.yt_code, replace: options.replace ? '1' : '0' }, {
+    await call(login, { action: 'upload', id: uuid, track: track.id, code: track.yt_code, replace: options.replace ? '1' : '0' }, {
       body: file,
       headers: { 'Content-Type': 'application/octet-stream', 'X-Jukebox-Key-Id': secretId(secret) },
     });
     say('Envoyé, chiffré : « ' + track.title + ' » (' + megabytes(file.length) + ')');
+    return { ...track, status: 'ready', size: file.length };
   },
 
   async devices([id]) {
@@ -250,7 +389,7 @@ const commands = {
         say(device.id + '  ajouté le ' + new Date(device.created_at * 1000).toLocaleString('fr-FR'));
       }
       say(devices.length ? 'N’autorise qu’un téléphone que tu viens d’ajouter : « jb devices <id> ».' : 'Aucun téléphone en attente.');
-      return;
+      return devices;
     }
     const device = devices.find((candidate) => candidate.id === id);
     if (!device) {
@@ -262,6 +401,7 @@ const commands = {
       headers: { 'X-Jukebox-Key-Id': secretId(secret) },
     });
     say('Téléphone autorisé.');
+    return device;
   },
 
   async reset(args, options) {
@@ -276,15 +416,19 @@ const commands = {
     }
     await call(login, { action: 'reset' });
     say('Fichiers supprimés. Tes titres sont de nouveau à envoyer, et tes téléphones à autoriser.');
+    return { reset: true };
   },
 };
 
-/** commande => [nombre minimal d’arguments, nombre maximal, options acceptées] */
+/** commande => [nombre minimal d’arguments, nombre maximal, options acceptées en plus de --json] */
 const SYNTAX = {
   login: [2, 2, ['stdin']],
   logout: [0, 0, []],
-  list: [0, 0, ['all', 'json']],
+  list: [0, 0, ['all']],
+  ls: [0, 1, []],
+  cd: [0, 1, []],
   upload: [2, 2, ['replace']],
+  rm: [1, Infinity, []],
   devices: [0, 1, []],
   reset: [0, 0, ['yes']],
 };
@@ -303,12 +447,16 @@ async function main() {
     return;
   }
   const [least, most, accepted] = (name && Object.hasOwn(SYNTAX, name) && SYNTAX[name]) || [1, 0, []];
-  if (!parsed || args.length < least || args.length > most || Object.keys(parsed.values).some((option) => !accepted.includes(option))) {
+  if (!parsed || args.length < least || args.length > most || Object.keys(parsed.values).some((option) => option !== 'json' && !accepted.includes(option))) {
     process.stderr.write(HELP);
     process.exitCode = 2;
     return;
   }
-  await commands[name](args, parsed.values);
+  json = Boolean(parsed.values.json);
+  const result = await commands[name](args, parsed.values);
+  if (json) {
+    console.log(JSON.stringify(result, null, 2));
+  }
 }
 
 main().catch((error) => {
