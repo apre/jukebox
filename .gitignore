@@ -1,0 +1,10 @@
+# Secrets : ne jamais committer
+.env
+.env.*
+!.env.example
+
+# Éditeurs / OS
+.idea/
+.vscode/
+.DS_Store
+*.log

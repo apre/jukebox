@@ -25,6 +25,22 @@ Application PHP/MariaDB pour créer des playlists de vidéos YouTube, les organi
 - Une clé YouTube Data API v3 pour récupérer les titres et durées, ajouter une vidéo et rechercher de nouveaux titres.
 - HTTPS en production, notamment pour les cookies sécurisés et la copie du lien de partage.
 
+## Démarrage en local
+
+Il faut [asdf](https://asdf-vm.com), Docker, `make` et de quoi compiler PHP (`build-essential`, `autoconf`, `bison`, `pkg-config`, `libssl-dev`, `libxml2-dev`, `zlib1g-dev` sous Debian/Ubuntu). La première installation prend quelques minutes.
+
+```bash
+make setup   # PHP, Node et dotenvx (versions dans .tool-versions), puis crée .env
+make run     # démarre MariaDB et l'application sur http://127.0.0.1:8000
+make test
+```
+
+Renseigne `YOUTUBE_API_KEY` dans `.env`. Lance `make` pour voir les autres commandes.
+
+Les secrets sont dans `.env`, ignoré par Git, et injectés par [dotenvx](https://dotenvx.com). `.env.example` liste les variables attendues, sans valeur secrète.
+
+La racine du site étant celle du dépôt, `.htaccess` bloque l’accès HTTP à `.env` et `.git`. Ce fichier n’a d’effet que sous Apache avec `AllowOverride` : avec un autre serveur, ajoute une règle équivalente avant d’y déposer un `.env`.
+
 ## Configuration
 
 Définis les variables d’environnement du serveur web :
@@ -107,7 +123,5 @@ L’historique initial contenait des identifiants MariaDB et une clé API YouTub
 ## Vérifications
 
 ```bash
-find . -name '*.php' -print0 | xargs -0 -n1 php -l
-php tests/app_test.php
-node --check assets/app.js
+make test
 ```

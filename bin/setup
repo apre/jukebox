@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Installe les outils épinglés dans .tool-versions et prépare .env.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+plugins="$(asdf plugin list 2>/dev/null || true)"
+for plugin in php dotenvx nodejs; do
+  grep -qx "$plugin" <<< "$plugins" || asdf plugin add "$plugin"
+done
+
+# PHP est compilé : on écarte les extensions inutiles au projet, et donc leurs
+# bibliothèques système. Surcharge PHP_CONFIGURE_OPTIONS pour en ajouter.
+default_options="--disable-intl --disable-mbregex --disable-phpdbg --disable-fpm --disable-soap --without-bz2 --without-curl --without-pdo-sqlite --without-sqlite3 --without-readline --without-tidy --without-xsl --without-zip --disable-gd"
+export PHP_CONFIGURE_OPTIONS="${PHP_CONFIGURE_OPTIONS:-$default_options}"
+export PHP_WITHOUT_PEAR="${PHP_WITHOUT_PEAR:-yes}"
+# Le contrôle du plugin exige aussi les bibliothèques des extensions écartées.
+export ASDF_PHP_SKIP_PREFLIGHT="${ASDF_PHP_SKIP_PREFLIGHT:-yes}"
+export ASDF_CONCURRENCY="${ASDF_CONCURRENCY:-$(getconf _NPROCESSORS_ONLN)}"
+asdf install
+
+if [ -e .env ]; then
+  echo ".env existe déjà, conservé."
+else
+  umask 077
+  password="$(php -r 'echo bin2hex(random_bytes(24));')"
+  sed "s/^DB_PASS=.*/DB_PASS=$password/" .env.example > .env
+  echo ".env créé. Renseigne YOUTUBE_API_KEY."
+fi

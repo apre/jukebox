@@ -1,0 +1,4 @@
+# La racine du site est la racine du dépôt : bloque .env, .git, etc.
+RedirectMatch 404 "/\.(?!well-known/)"
+RedirectMatch 404 "/(bin|database|tests)(/|$)"
+RedirectMatch 404 "/(Makefile|README\.md)$"
