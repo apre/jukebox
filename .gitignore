@@ -3,6 +3,8 @@
 .env.*
 !.env.example
 /config.php
+/config.*.php
+!/config.example.php
 
 # Base SQLite locale (et ses journaux)
 /database/*.sqlite
