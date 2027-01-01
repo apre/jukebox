@@ -46,6 +46,11 @@ render_header('Réglages', $user);
         </select>
       </label>
     <?php endforeach; ?>
+    <input type="hidden" name="autoplay" value="off">
+    <label class="checkbox-label">
+      <input type="checkbox" name="autoplay" value="on"<?= $settings['autoplay'] === 'on' ? ' checked' : '' ?>>
+      <span>Lecture automatique à l’ouverture d’une playlist</span>
+    </label>
     <button class="button" type="submit">Enregistrer</button>
   </form>
 </section>
