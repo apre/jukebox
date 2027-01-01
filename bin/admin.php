@@ -25,8 +25,8 @@ final class AdminError extends RuntimeException
 const COMMANDS = [
     'users' => ['', 'Liste les comptes', ['search', 'disabled', 'json']],
     'user' => ['<compte>', 'Détaille un compte et ses playlists', ['json']],
-    'user:create' => ['<e-mail> <nom>', 'Crée un compte, avec un mot de passe généré ou lu sur l’entrée standard', ['stdin']],
-    'user:password' => ['<compte>', 'Remplace le mot de passe (généré ou lu sur l’entrée standard)', ['stdin', 'yes']],
+    'user:create' => ['<e-mail> <nom>', 'Crée un compte, avec un mot de passe généré, saisi ou lu sur l’entrée standard', ['prompt', 'stdin']],
+    'user:password' => ['<compte>', 'Remplace le mot de passe (généré, saisi ou lu sur l’entrée standard)', ['prompt', 'stdin', 'yes']],
     'user:disable' => ['<compte>', 'Désactive un compte : déconnexion immédiate, données conservées', []],
     'user:enable' => ['<compte>', 'Réactive un compte', []],
     'user:promote' => ['<compte>', 'Donne les droits d’administration, pour la console web', []],
@@ -57,6 +57,7 @@ const OPTIONS = [
     'user' => '--user=COMPTE    Seulement les playlists de ce compte',
     'disabled' => '--disabled       Seulement les comptes désactivés',
     'public' => '--public         Seulement les playlists publiques',
+    'prompt' => '--prompt         Demande le mot de passe à choisir, sans l’afficher',
     'stdin' => '--stdin          Lit le mot de passe sur l’entrée standard',
     'json' => '--json           Sortie JSON, pour les scripts',
     'yes' => '--yes            Ne demande pas de confirmation',
@@ -215,9 +216,32 @@ function print_playlists($playlists)
     }, $playlists), ['id' => 'ID', 'name' => 'Playlist', 'owner' => 'Propriétaire', 'public' => 'Publique', 'tracks' => 'Pistes', 'duration' => 'Durée', 'created_at' => 'Créée le (UTC)']);
 }
 
+/** Saisie masquée. Bash rétablit l’affichage du terminal même après Ctrl-C. */
+function ask_hidden($question)
+{
+    echo $question;
+    $answer = (string) shell_exec("bash -c 'IFS= read -rs answer && printf %s \"\$answer\"'");
+    echo "\n";
+    return $answer;
+}
+
 /** Renvoie [mot de passe, généré ?]. Jamais en argument : il resterait dans l’historique du shell. */
 function new_password($options)
 {
+    if (isset($options['prompt'])) {
+        if (isset($options['stdin'])) {
+            throw new AdminError('Choisis entre --prompt et --stdin.', 2);
+        }
+        if (!stream_isatty(STDIN)) {
+            throw new AdminError('Saisie impossible sans terminal : utilise --stdin.');
+        }
+        $password = ask_hidden('Nouveau mot de passe : ');
+        check_password($password);
+        if (ask_hidden('Encore une fois : ') !== $password) {
+            throw new AdminError('Les deux saisies diffèrent, rien n’a été modifié.');
+        }
+        return [$password, false];
+    }
     if (!isset($options['stdin'])) {
         return [generate_password(), true];
     }
@@ -286,8 +310,8 @@ function cmd_user_create($args, $options)
 function cmd_user_password($args, $options)
 {
     $user = find_user($args[0]);
-    // Avec --stdin, l’entrée standard porte le mot de passe, pas une confirmation.
-    if (!isset($options['stdin'])) {
+    // Avec --stdin, l’entrée standard porte le mot de passe ; avec --prompt, la double saisie confirme.
+    if (!isset($options['stdin']) && !isset($options['prompt'])) {
         confirm('Remplacer le mot de passe de ' . $user['email'] . ' ?', $options);
     }
     list($password, $generated) = new_password($options);

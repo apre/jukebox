@@ -123,6 +123,17 @@ final class AdminTest extends IntegrationTestCase
         self::assertSame('index.php', $response->location);
     }
 
+    #[TestDox('Le mot de passe choisi est lu sur l’entrée standard ; --prompt exige un terminal')]
+    public function testChosenPassword(): void
+    {
+        $this->createUser('alice');
+        $this->succeed(['user:password', 'alice@example.com', '--stdin'], "un-autre-mot-de-passe\n");
+        self::assertStringContainsString('sans terminal', $this->admin(['user:password', 'alice@example.com', '--prompt'])['err']);
+        self::assertSame(2, $this->admin(['user:password', 'alice@example.com', '--prompt', '--stdin'])['code']);
+        $response = $this->visitor()->post('login.php', ['email' => 'alice@example.com', 'password' => 'un-autre-mot-de-passe']);
+        self::assertSame('index.php', $response->location);
+    }
+
     #[TestDox('Liste les playlists avec leur propriétaire, change leur visibilité, les transfère et les supprime')]
     public function testPlaylists(): void
     {

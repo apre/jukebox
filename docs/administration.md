@@ -22,6 +22,7 @@ bin/admin                                  # toutes les commandes
 bin/admin users --search=alice
 bin/admin user:disable alice@example.com
 bin/admin user:delete alice@example.com    # demande confirmation, sauf avec --yes
+bin/admin user:password alice@example.com --prompt  # mot de passe choisi ; généré sans --prompt
 bin/admin user:promote alice@example.com   # droits d’administration
 bin/admin registration:close               # comptes créés par l’administration seulement
 bin/admin playlists                        # avec leur propriétaire
